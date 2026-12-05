@@ -1,54 +1,60 @@
 
 import 'package:flutter/material.dart';
 
-void main() => runApp(const DZTaxi());
+void main() {
+  runApp(const DzTaxiApp());
+}
 
-class DZTaxi extends StatelessWidget {
-  const DZTaxi({super.key});
+class DzTaxiApp extends StatelessWidget {
+  const DzTaxiApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      debugShowCheckedModeBanner: false,
       title: 'DZ TAXI',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorSchemeSeed: Colors.green,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF159447),
+        ),
         useMaterial3: true,
       ),
-      home: const HomePage(),
+      home: const TaxiHomePage(),
     );
   }
 }
 
-class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+class TaxiHomePage extends StatefulWidget {
+  const TaxiHomePage({super.key});
 
   @override
-  State<HomePage> createState() => _HomePageState();
+  State<TaxiHomePage> createState() => _TaxiHomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
-  final destination = TextEditingController();
-  final price = TextEditingController(text: '20');
+class _TaxiHomePageState extends State<TaxiHomePage> {
+  final destinationController = TextEditingController();
+  final priceController = TextEditingController(text: '20');
 
-  String car = 'Ykdysady';
+  String selectedCar = 'Ykdysady';
   bool privateRide = true;
 
   @override
   void dispose() {
-    destination.dispose();
-    price.dispose();
+    destinationController.dispose();
+    priceController.dispose();
     super.dispose();
   }
 
-  void orderTaxi() {
-    final place = destination.text.trim();
-    final amount = double.tryParse(price.text.trim());
+  void searchDriver() {
+    final destination = destinationController.text.trim();
+    final price = double.tryParse(priceController.text.trim());
 
-    if (place.isEmpty || amount == null || amount <= 0) {
+    if (destination.isEmpty || price == null || price < 10) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Maglumatlary dogry giriziň'),
+          content: Text(
+            'Barmaly ýeri we iň az 10 TMT baha giriziň',
+          ),
         ),
       );
       return;
@@ -59,9 +65,9 @@ class _HomePageState extends State<HomePage> {
       builder: (context) => AlertDialog(
         title: const Text('DZ TAXI'),
         content: Text(
-          'Barmaly ýeri: $place\n'
-          'Baha: $amount TMT\n'
-          'Ulag: $car\n'
+          'Barmaly ýeri: $destination\n'
+          'Teklip edilen baha: ${price.toStringAsFixed(0)} TMT\n'
+          'Ulag: $selectedCar\n'
           'Şahsy ulag: ${privateRide ? "Hawa" : "Ýok"}',
         ),
         actions: [
@@ -82,86 +88,112 @@ class _HomePageState extends State<HomePage> {
           'DZ TAXI',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
+        centerTitle: true,
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const Text(
-            'Bahany siz teklip ediň',
-            style: TextStyle(
-              fontSize: 25,
-              fontWeight: FontWeight.bold,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            const SizedBox(height: 15),
+            const Text(
+              'Bahany siz teklip ediň',
+              style: TextStyle(
+                fontSize: 27,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-          ),
-          const SizedBox(height: 5),
-          const Text('Rahatyny biz görkezeli.'),
-          const SizedBox(height: 25),
-
-          TextField(
-            controller: destination,
-            decoration: const InputDecoration(
-              labelText: 'Barmaly ýeriňiz',
-              prefixIcon: Icon(Icons.location_on),
-              border: OutlineInputBorder(),
+            const SizedBox(height: 8),
+            const Text(
+              'Rahatyny biz görkezeli.',
+              style: TextStyle(fontSize: 16),
             ),
-          ),
+            const SizedBox(height: 30),
 
-          const SizedBox(height: 15),
-
-          TextField(
-            controller: price,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Teklip edýän bahaňyz (TMT)',
-              prefixIcon: Icon(Icons.payments),
-              border: OutlineInputBorder(),
+            TextField(
+              controller: destinationController,
+              decoration: const InputDecoration(
+                labelText: 'Barmaly ýeriňiz',
+                prefixIcon: Icon(Icons.location_on),
+                border: OutlineInputBorder(),
+              ),
             ),
-          ),
 
-          const SizedBox(height: 20),
+            const SizedBox(height: 18),
 
-          const Text(
-            'Awtoulag görnüşi',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-
-          const SizedBox(height: 8),
-
-          Wrap(
-            spacing: 8,
-            children: ['Ykdysady', 'Comfort', 'Business']
-                .map((item) => ChoiceChip(
-                      label: Text(item),
-                      selected: car == item,
-                      onSelected: (_) {
-                        setState(() => car = item);
-                      },
-                    ))
-                .toList(),
-          ),
-
-          const SizedBox(height: 15),
-
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Diňe özüm üçin ulag'),
-            subtitle: const Text('Başga ýolagçy goşulmasyn'),
-            value: privateRide,
-            onChanged: (value) {
-              setState(() => privateRide = value);
-            },
-          ),
-
-          const SizedBox(height: 25),
-
-          SizedBox(
-            height: 55,
-            child: FilledButton(
-              onPressed: orderTaxi,
-              child: const Text('SÜRÜJI GÖZLE'),
+            TextField(
+              controller: priceController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Teklip edýän bahaňyz (TMT)',
+                prefixIcon: Icon(Icons.payments),
+                border: OutlineInputBorder(),
+              ),
             ),
-          ),
-        ],
+
+            const SizedBox(height: 25),
+
+            const Text(
+              'Awtoulag görnüşi',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            Wrap(
+              spacing: 8,
+              children: [
+                'Ykdysady',
+                'Comfort',
+                'Business',
+              ].map((car) {
+                return ChoiceChip(
+                  label: Text(car),
+                  selected: selectedCar == car,
+                  onSelected: (selected) {
+                    setState(() {
+                      selectedCar = car;
+                    });
+                  },
+                );
+              }).toList(),
+            ),
+
+            const SizedBox(height: 20),
+
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Diňe özüm üçin ulag'),
+              subtitle: const Text(
+                'Başga ýolagçy goşulmasyn',
+              ),
+              value: privateRide,
+              onChanged: (value) {
+                setState(() {
+                  privateRide = value;
+                });
+              },
+            ),
+
+            const SizedBox(height: 30),
+
+            SizedBox(
+              height: 55,
+              child: FilledButton(
+                onPressed: searchDriver,
+                child: const Text(
+                  'SÜRÜJI GÖZLE',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
