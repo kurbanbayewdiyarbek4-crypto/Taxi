@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'package:flutter/material.dart';
 
@@ -104,11 +103,7 @@ class _SplashScreenState extends State<SplashScreen> {
               right: 0,
               child: Column(
                 children: [
-                  const Icon(
-                    Icons.flag,
-                    color: Colors.white,
-                    size: 35,
-                  ),
+                  const Icon(Icons.flag, color: Colors.white, size: 35),
                   const SizedBox(height: 12),
                   const Text(
                     'DZ TAXI',
@@ -121,10 +116,7 @@ class _SplashScreenState extends State<SplashScreen> {
                   ),
                   const Text(
                     'Rahat ýol, ynamly hyzmat',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 17,
-                    ),
+                    style: TextStyle(color: Colors.white, fontSize: 17),
                   ),
                 ],
               ),
@@ -262,10 +254,7 @@ class _MainPageState extends State<MainPage> {
     ];
 
     return Scaffold(
-      body: IndexedStack(
-        index: tab,
-        children: screens,
-      ),
+      body: IndexedStack(index: tab, children: screens),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: (value) {
@@ -310,7 +299,7 @@ class _MainPageState extends State<MainPage> {
   }
 }
 
-// BUYURTMA SAHIFASI
+// BUYURTMA VA MANZIL TANLASH SAHIFASI
 
 class HomeScreen extends StatefulWidget {
   final Function(String, double, String, bool) onSearch;
@@ -322,33 +311,49 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final destination = TextEditingController();
   final price = TextEditingController(text: '20');
 
+  final List<String> places = [
+    'Nawruz',
+    'Baý bazar',
+    'Jisavut',
+    'Merkez 1',
+    'Cumni',
+    'Kvartal',
+    'Bahar bazar',
+    'Miniom',
+  ];
+
+  String? selectedPlace;
   String car = 'Ykdysady';
   bool privateRide = true;
 
   @override
   void dispose() {
-    destination.dispose();
     price.dispose();
     super.dispose();
   }
 
   void search() {
-    final place = destination.text.trim();
     final amount = double.tryParse(price.text.trim());
 
-    if (place.isEmpty || amount == null || amount < 10) {
+    if (selectedPlace == null || amount == null || amount < 10) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Iň az baha 10 TMT. Maglumatlary dogry giriziň.'),
+          content: Text(
+            'Barmaly ýeriňizi saýlaň. Iň az baha 10 TMT.',
+          ),
         ),
       );
       return;
     }
 
-    widget.onSearch(place, amount, car, privateRide);
+    widget.onSearch(
+      'Daşoguz → $selectedPlace',
+      amount,
+      car,
+      privateRide,
+    );
   }
 
   @override
@@ -395,35 +400,119 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           const SizedBox(height: 25),
+
           const Text(
-            'Nirä gitmek isleýärsiňiz?',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            'Şäher',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: destination,
-            decoration: const InputDecoration(
-              labelText: 'Barmaly ýeriňiz',
-              prefixIcon: Icon(Icons.location_on),
-              border: OutlineInputBorder(),
+          const SizedBox(height: 8),
+
+          // DAŞOGUZ DOIMIY QOLADI
+
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 17,
+            ),
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: Theme.of(context).colorScheme.outline,
+              ),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.location_city, color: Color(0xFF159447)),
+                SizedBox(width: 12),
+                Text(
+                  'Daşoguz',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Spacer(),
+                Icon(Icons.lock_outline, color: Colors.grey),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
+
+          const SizedBox(height: 22),
+
+          const Text(
+            'Gitjek ýeriňiz',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 10),
+
+          // MAHALLIY MANZILLAR
+
+          ...places.map((place) {
+            final selected = selectedPlace == place;
+
+            return Card(
+              elevation: selected ? 2 : 0,
+              color: selected
+                  ? Theme.of(context).colorScheme.primaryContainer
+                  : Theme.of(context).colorScheme.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(
+                  color: selected
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).colorScheme.outlineVariant,
+                ),
+              ),
+              child: ListTile(
+                leading: Icon(
+                  selected ? Icons.check_circle : Icons.location_on_outlined,
+                  color: selected
+                      ? Theme.of(context).colorScheme.primary
+                      : Colors.grey,
+                ),
+                title: Text(
+                  place,
+                  style: TextStyle(
+                    fontWeight:
+                        selected ? FontWeight.bold : FontWeight.normal,
+                  ),
+                ),
+                trailing: selected
+                    ? const Icon(Icons.check, color: Color(0xFF159447))
+                    : const Icon(Icons.chevron_right),
+                onTap: () {
+                  setState(() => selectedPlace = place);
+                },
+              ),
+            );
+          }),
+
+          const SizedBox(height: 22),
+
+          const Text(
+            'Teklif edýän bahaňyz (TMT)',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 10),
+
           TextField(
             controller: price,
             keyboardType: TextInputType.number,
             decoration: const InputDecoration(
-              labelText: 'Teklip edýän bahaňyz (TMT)',
               prefixIcon: Icon(Icons.payments),
               border: OutlineInputBorder(),
+              hintText: 'Meselem: 20',
             ),
           ),
+
           const SizedBox(height: 22),
+
           const Text(
             'Awtoulag görnüşi',
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 10),
+
           Wrap(
             spacing: 8,
             children: ['Ykdysady', 'Comfort', 'Business'].map((item) {
@@ -434,7 +523,9 @@ class _HomeScreenState extends State<HomeScreen> {
               );
             }).toList(),
           ),
+
           const SizedBox(height: 16),
+
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Diňe özüm üçin ulag'),
@@ -444,7 +535,9 @@ class _HomeScreenState extends State<HomeScreen> {
               setState(() => privateRide = value);
             },
           ),
+
           const SizedBox(height: 22),
+
           SizedBox(
             height: 55,
             child: FilledButton.icon(
@@ -453,7 +546,9 @@ class _HomeScreenState extends State<HomeScreen> {
               label: const Text('SÜRÜJI GÖZLE'),
             ),
           ),
+
           const SizedBox(height: 25),
+
           const Text(
             'DZ TAXI — Daşoguzdan başlaýarys',
             textAlign: TextAlign.center,
