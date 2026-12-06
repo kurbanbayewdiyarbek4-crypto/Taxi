@@ -1,5 +1,5 @@
 
-name: DZ TAXI APK BUILD v3.0
+name: DZ TAXI APK BUILD v4.0
 
 on:
   workflow_dispatch:
@@ -16,50 +16,56 @@ concurrency:
 
 jobs:
   build:
-    name: DZ TAXI Android Release
+    name: DZ TAXI Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 40
 
     steps:
-      - name: 🚀 Checkout Project
+      - name: Checkout Project
         uses: actions/checkout@v4
 
-      - name: ☕ Setup Java 17
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: 🐦 Setup Flutter Stable
+      - name: Setup Flutter Stable
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
+
+      - name: Check Flutter and Java
+        run: |
+          flutter --version
+          java -version
+
+      - name: Check Project Files
+        run: |
+          test -f pubspec.yaml
+          test -f lib/main.dart
+
       - name: Clean Flutter
         run: flutter clean
 
-      - name: Get dependencies
-        run: flutter pub get
-      - name: 📦 Install Dependencies
+      - name: Get Dependencies
         run: flutter pub get
 
-      - name: 🔍 Check Flutter
-        run: flutter --version
-
-      - name: 🏗️ Build DZ TAXI APK
+      - name: Build Release APK
         run: flutter build apk --release
 
-      - name: 📱 Upload DZ TAXI APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: DZ-TAXI-APK-v3.0
+          name: DZ-TAXI-APK-v4.0
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
 
-      - name: ✅ Build Summary
+      - name: Build Summary
         if: success()
         run: |
-          echo "## 🚖 DZ TAXI v3.0" >> $GITHUB_STEP_SUMMARY
-          echo "### APK build successful!" >> $GITHUB_STEP_SUMMARY
-          echo "📱 Android Release APK is ready." >> $GITHUB_STEP_SUMMARY
-          echo "Artifact: DZ-TAXI-APK-v3.0" >> $GITHUB_STEP_SUMMARY
+          echo "## DZ TAXI v4.0" >> $GITHUB_STEP_SUMMARY
+          echo "APK build successful!" >> $GITHUB_STEP_SUMMARY
+          echo "Your Android APK is ready." >> $GITHUB_STEP_SUMMARY
