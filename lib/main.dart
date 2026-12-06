@@ -1,10 +1,13 @@
 
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
-void main() {
-  runApp(const DzTaxiApp());
-}
+void main() => runApp(const DzTaxiApp());
+
+const green = Color(0xFF16A36A);
+const dark = Color(0xFF10251D);
+const bg = Color(0xFFF4F7F5);
 
 class DzTaxiApp extends StatelessWidget {
   const DzTaxiApp({super.key});
@@ -16,59 +19,35 @@ class DzTaxiApp extends StatelessWidget {
       title: 'DZ TAXI',
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF16A36A),
-        ),
-        scaffoldBackgroundColor: const Color(0xFFF5F7F6),
+        scaffoldBackgroundColor: bg,
+        colorScheme: ColorScheme.fromSeed(seedColor: green),
+        fontFamily: 'Roboto',
       ),
       home: const TaxiHome(),
     );
   }
 }
 
-class TaxiDriver {
+class Driver {
   final String name;
   final String car;
-  final String number;
-  final double rating;
   final String plate;
+  final String image;
+  final double rating;
   final int minutes;
+  final int price;
 
-  const TaxiDriver({
-    required this.name,
-    required this.car,
-    required this.number,
-    required this.rating,
-    required this.plate,
-    required this.minutes,
-  });
+  const Driver(this.name, this.car, this.plate, this.image,
+      this.rating, this.minutes, this.price);
 }
 
-const drivers = [
-  TaxiDriver(
-    name: 'Merdan',
-    car: 'Toyota Camry',
-    number: 'DZ 01 A 123',
-    rating: 4.9,
-    plate: '01 A 123',
-    minutes: 4,
-  ),
-  TaxiDriver(
-    name: 'Serdar',
-    car: 'Chevrolet Cobalt',
-    number: 'DZ 01 B 456',
-    rating: 4.8,
-    plate: '01 B 456',
-    minutes: 6,
-  ),
-  TaxiDriver(
-    name: 'Azat',
-    car: 'Hyundai Sonata',
-    number: 'DZ 01 C 789',
-    rating: 5.0,
-    plate: '01 C 789',
-    minutes: 8,
-  ),
+const demoDrivers = [
+  Driver('Merdan', 'Toyota Camry', '01 A 123',
+      'M', 4.9, 3, 35),
+  Driver('Serdar', 'Chevrolet Cobalt', '01 B 456',
+      'S', 4.8, 5, 30),
+  Driver('Azat', 'Hyundai Sonata', '01 C 789',
+      'A', 5.0, 7, 40),
 ];
 
 class TaxiHome extends StatefulWidget {
@@ -80,16 +59,15 @@ class TaxiHome extends StatefulWidget {
 
 class _TaxiHomeState extends State<TaxiHome> {
   int page = 0;
-  bool locating = false;
-  String pickup = 'Ýerleşýän ýeriň kesgitlenmedi';
+  String pickup = 'Ýerleşýän ýeriňi kesgitle';
   String destination = '';
-  String locationError = '';
-  String fare = '';
-  String? selectedCar;
-  TaxiDriver? acceptedDriver;
-  final destinationController = TextEditingController();
-  final fareController = TextEditingController();
+  String carType = 'Economy';
+  int fare = 30;
+  bool locating = false;
+  String gpsError = '';
+  Driver? selectedDriver;
 
+  final destinationController = TextEditingController();
   final destinations = [
     'Daşoguz şäher merkezi',
     'Ruhubelent',
@@ -106,130 +84,101 @@ class _TaxiHomeState extends State<TaxiHome> {
   @override
   void initState() {
     super.initState();
-    getLocation();
+    locate();
   }
 
   @override
   void dispose() {
     destinationController.dispose();
-    fareController.dispose();
     super.dispose();
   }
 
-  Future<void> getLocation() async {
+  Future<void> locate() async {
     setState(() {
       locating = true;
-      locationError = '';
+      gpsError = '';
     });
 
     try {
-      bool enabled = await Geolocator.isLocationServiceEnabled();
-
-      if (!enabled) {
-        throw Exception('Telefonda GPS açyk däl.');
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        throw Exception('GPS açyk däl');
       }
 
-      LocationPermission permission =
-          await Geolocator.checkPermission();
-
+      var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
 
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        throw Exception('Ýerleşýän ýeri kesgitlemäge rugsat gerek.');
+        throw Exception('GPS rugsady gerek');
       }
 
-      Position position = await Geolocator.getCurrentPosition(
+      final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
         ),
       );
 
       if (!mounted) return;
-
       setState(() {
         pickup =
-            'GPS: ${position.latitude.toStringAsFixed(5)}, '
+            '${position.latitude.toStringAsFixed(5)}, '
             '${position.longitude.toStringAsFixed(5)}';
         locating = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        locationError = e.toString().replaceFirst('Exception: ', '');
+        gpsError = e.toString().replaceFirst('Exception: ', '');
         locating = false;
       });
     }
   }
 
-  void nextPage() {
+  void notify(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(text),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  void chooseDestination(String value) {
+    setState(() {
+      destination = value;
+      destinationController.text = value;
+    });
+  }
+
+  void findDrivers() {
     if (destination.trim().isEmpty) {
-      message('Ilki barmaly ýeriňi saýla.');
+      notify('Barmaly ýeriňi saýla.');
       return;
     }
-
     setState(() => page = 1);
   }
 
-  void searchDrivers() {
-    if (fareController.text.trim().isEmpty ||
-        int.tryParse(fareController.text.trim()) == null ||
-        int.parse(fareController.text.trim()) <= 0) {
-      message('Dogry bahany giriz.');
-      return;
-    }
-
-    setState(() {
-      fare = fareController.text.trim();
-      page = 2;
-      acceptedDriver = null;
-    });
-  }
-
-  void acceptDriver(TaxiDriver driver) {
-    setState(() {
-      acceptedDriver = driver;
-      page = 3;
-    });
-  }
-
-  void message(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(text)),
+  void openChat(Driver driver) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChatScreen(driver: driver),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        title: const Text(
-          'DZ TAXI',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            letterSpacing: 2,
-          ),
-        ),
-        centerTitle: true,
-        leading: page > 0
-            ? IconButton(
-                icon: const Icon(Icons.arrow_back),
-                onPressed: () {
-                  setState(() => page--);
-                },
-              )
-            : const Icon(Icons.local_taxi, color: Color(0xFF16A36A)),
-      ),
       body: SafeArea(
         child: IndexedStack(
           index: page,
           children: [
-            destinationScreen(),
-            fareScreen(),
-            driversScreen(),
+            mapScreen(),
+            rideScreen(),
+            driverScreen(),
             acceptedScreen(),
           ],
         ),
@@ -237,254 +186,219 @@ class _TaxiHomeState extends State<TaxiHome> {
     );
   }
 
-  Widget destinationScreen() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 20),
-          const Text(
-            'Nirä gitmek isleýärsiň?',
-            style: TextStyle(fontSize: 27, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Barmaly ýeriňi saýla.',
-            style: TextStyle(color: Colors.grey, fontSize: 16),
-          ),
-          const SizedBox(height: 30),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Row(
-                  children: [
-                    Icon(Icons.my_location, color: Color(0xFF16A36A)),
-                    SizedBox(width: 10),
-                    Text(
-                      'Häzirki ýerleşýän ýeriň',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(pickup),
-                if (locating)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 12),
-                    child: LinearProgressIndicator(),
-                  ),
-                if (locationError.isNotEmpty)
-                  TextButton.icon(
-                    onPressed: getLocation,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('GPS täzeden barla'),
-                  ),
-                const Divider(height: 25),
-                const Row(
-                  children: [
-                    Icon(Icons.location_on, color: Colors.red),
-                    SizedBox(width: 10),
-                    Text(
-                      'Barmaly ýeriň',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: destinationController,
-                  onChanged: (value) {
-                    setState(() => destination = value);
-                  },
-                  decoration: InputDecoration(
-                    hintText: 'Meselem: Daşoguz merkez',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    prefixIcon: const Icon(Icons.search),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Daşoguz we töwerekleri',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 10),
-          ...destinations
-              .where((place) => place.toLowerCase().contains(
-                    destination.toLowerCase(),
-                  ))
-              .map((place) => ListTile(
-                    leading: const Icon(
-                      Icons.location_on_outlined,
-                      color: Color(0xFF16A36A),
-                    ),
-                    title: Text(place),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () {
-                      setState(() {
-                        destination = place;
-                        destinationController.text = place;
-                      });
-                    },
-                  )),
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            height: 55,
-            child: ElevatedButton(
-              onPressed: nextPage,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF16A36A),
-                foregroundColor: Colors.white,
-              ),
-              child: const Text(
-                'Dowam et',
-                style: TextStyle(fontSize: 17),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget fareScreen() {
-    return Padding(
-      padding: const EdgeInsets.all(22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 25),
-          const Text(
-            'Bahany özüň teklip et',
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 15),
-          Text('Barmaly ýeriň: $destination'),
-          const SizedBox(height: 35),
-          const Text(
-            'Näçe manat tölemek isleýärsiň?',
-            style: TextStyle(fontSize: 17),
-          ),
-          const SizedBox(height: 15),
-          TextField(
-            controller: fareController,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(
-              hintText: 'Meselem: 30',
-              suffixText: 'TMT',
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-          ),
-          const SizedBox(height: 25),
-          const Text(
-            'Awtoulag görnüşi',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-          ),
-          const SizedBox(height: 12),
-          ...['Economy', 'Comfort', 'Business'].map(
-            (car) => Card(
-              child: RadioListTile<String>(
-                value: car,
-                groupValue: selectedCar,
-                title: Text(car),
-                secondary: const Icon(Icons.directions_car),
-                onChanged: (value) {
-                  setState(() => selectedCar = value);
-                },
-              ),
-            ),
-          ),
-          const Spacer(),
-          SizedBox(
-            width: double.infinity,
-            height: 55,
-            child: ElevatedButton(
-              onPressed: searchDrivers,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF16A36A),
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Sürüjileri gözle'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget driversScreen() {
-    return ListView(
-      padding: const EdgeInsets.all(18),
+  Widget mapScreen() {
+    return Stack(
       children: [
-        const Text(
-          'Sürüjiler',
-          style: TextStyle(fontSize: 27, fontWeight: FontWeight.bold),
+        Positioned.fill(
+          child: CustomPaint(
+            painter: MapPainter(),
+          ),
         ),
-        const SizedBox(height: 8),
-        Text('Teklip eden bahaň: $fare TMT'),
-        Text('Barmaly ýeriň: $destination'),
-        const SizedBox(height: 20),
-        ...drivers.map(
-          (driver) => Card(
-            margin: const EdgeInsets.only(bottom: 14),
-            child: Padding(
-              padding: const EdgeInsets.all(15),
-              child: Column(
+
+        Positioned(
+          top: 15,
+          left: 18,
+          right: 18,
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: dark,
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: const Icon(
+                  Icons.local_taxi,
+                  color: Colors.white,
+                  size: 27,
+                ),
+              ),
+              const SizedBox(width: 11),
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      const CircleAvatar(
-                        radius: 27,
-                        child: Icon(Icons.person, size: 30),
-                      ),
-                      const SizedBox(width: 13),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              driver.name,
-                              style: const TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            Text(driver.car),
-                            Text('★ ${driver.rating}'),
-                          ],
-                        ),
-                      ),
-                      Text('${driver.minutes} min'),
-                    ],
+                  Text(
+                    'DZ TAXI',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 20,
+                      letterSpacing: 1.5,
+                    ),
                   ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () => acceptDriver(driver),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF16A36A),
-                        foregroundColor: Colors.white,
-                      ),
-                      child: const Text('Sürüjiniň teklibini kabul et'),
+                  Text(
+                    'Ýoluň rahat bolsun',
+                    style: TextStyle(
+                      color: Colors.black54,
+                      fontSize: 11,
                     ),
                   ),
                 ],
               ),
+              const Spacer(),
+              CircleAvatar(
+                backgroundColor: Colors.white,
+                child: IconButton(
+                  onPressed: () => notify('Profil soňky tapgyrda goşular'),
+                  icon: const Icon(Icons.person_outline),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        Positioned(
+          right: 18,
+          bottom: 350,
+          child: FloatingActionButton.small(
+            heroTag: 'gps',
+            backgroundColor: Colors.white,
+            foregroundColor: green,
+            onPressed: locate,
+            child: locating
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.my_location),
+          ),
+        ),
+
+        Positioned(
+          left: 18,
+          right: 18,
+          bottom: 18,
+          child: Container(
+            padding: const EdgeInsets.all(19),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(27),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(.12),
+                  blurRadius: 25,
+                  offset: const Offset(0, 7),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Nirä gitmek isleýärsiň?',
+                  style: TextStyle(
+                    fontSize: 23,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                Row(
+                  children: [
+                    const Icon(Icons.my_location,
+                        color: green, size: 21),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        pickup,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                    if (locating)
+                      const SizedBox(
+                        width: 15,
+                        height: 15,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2),
+                      ),
+                  ],
+                ),
+
+                if (gpsError.isNotEmpty)
+                  TextButton(
+                    onPressed: locate,
+                    child: Text('$gpsError • Gaýtadan synanyş'),
+                  ),
+
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 13),
+                  child: Divider(height: 1),
+                ),
+
+                TextField(
+                  controller: destinationController,
+                  onChanged: (v) => setState(() => destination = v),
+                  decoration: InputDecoration(
+                    hintText: 'Barmaly ýeriňi ýaz...',
+                    prefixIcon: const Icon(
+                      Icons.location_on,
+                      color: green,
+                    ),
+                    filled: true,
+                    fillColor: bg,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(15),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+
+                if (destinationController.text.isNotEmpty)
+                  Container(
+                    constraints: const BoxConstraints(maxHeight: 135),
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: destinations
+                          .where((e) => e.toLowerCase().contains(
+                              destination.toLowerCase()))
+                          .map((e) => ListTile(
+                                dense: true,
+                                leading: const Icon(
+                                  Icons.place_outlined,
+                                  color: green,
+                                ),
+                                title: Text(e),
+                                onTap: () => chooseDestination(e),
+                              ))
+                          .toList(),
+                    ),
+                  ),
+
+                const SizedBox(height: 15),
+
+                SizedBox(
+                  width: double.infinity,
+                  height: 54,
+                  child: ElevatedButton(
+                    onPressed: findDrivers,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: green,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                    ),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          'Syýahaty başla',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        SizedBox(width: 10),
+                        Icon(Icons.arrow_forward),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -492,82 +406,426 @@ class _TaxiHomeState extends State<TaxiHome> {
     );
   }
 
-  Widget acceptedScreen() {
-    final driver = acceptedDriver;
+  Widget rideScreen() {
+    return Column(
+      children: [
+        header('Syýahat sazlamalary', () {
+          setState(() => page = 0);
+        }),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(19),
+            children: [
+              const Text(
+                'Barmaly ýeriň',
+                style: TextStyle(color: Colors.grey),
+              ),
+              Text(
+                destination,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 25),
+              const Text(
+                'Awtoulag görnüşini saýla',
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 13),
+              carCard('Economy', 'Ykdysady', Icons.directions_car,
+                  'Amatly we tygşytly'),
+              carCard('Comfort', 'Rahat', Icons.airline_seat_recline_extra,
+                  'Has rahat syýahat'),
+              carCard('Business', 'Business', Icons.star_outline,
+                  'Ýokary derejeli hyzmat'),
+              const SizedBox(height: 25),
+              const Text(
+                'Öz bahaňy teklip et',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 19,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(17),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    IconButton.filledTonal(
+                      onPressed: () {
+                        if (fare > 10) setState(() => fare -= 5);
+                      },
+                      icon: const Icon(Icons.remove),
+                    ),
+                    Column(
+                      children: [
+                        Text(
+                          '$fare TMT',
+                          style: const TextStyle(
+                            fontSize: 32,
+                            fontWeight: FontWeight.w900,
+                            color: green,
+                          ),
+                        ),
+                        const Text('Seniň teklip edýän bahaň'),
+                      ],
+                    ),
+                    IconButton.filled(
+                      style: IconButton.styleFrom(
+                        backgroundColor: green,
+                      ),
+                      onPressed: () => setState(() => fare += 5),
+                      icon: const Icon(Icons.add),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 25),
+              SizedBox(
+                height: 55,
+                child: ElevatedButton(
+                  onPressed: () => setState(() => page = 2),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: green,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: const Text(
+                    'Sürüjileri gözle',
+                    style: TextStyle(fontSize: 16),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 
-    if (driver == null) {
-      return const Center(child: Text('Sürüji saýlanmady.'));
-    }
+  Widget carCard(
+      String id, String title, IconData icon, String subtitle) {
+    final active = carType == id;
+    return GestureDetector(
+      onTap: () => setState(() => carType = id),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 11),
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFFE2F5EB) : Colors.white,
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(
+            color: active ? green : Colors.transparent,
+            width: 1.5,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 34, color: green),
+            const SizedBox(width: 15),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 16)),
+                  Text(subtitle,
+                      style: const TextStyle(
+                          color: Colors.grey, fontSize: 12)),
+                ],
+              ),
+            ),
+            Icon(
+              active ? Icons.check_circle : Icons.circle_outlined,
+              color: green,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget driverScreen() {
+    final filtered = demoDrivers
+        .where((d) => d.price <= fare + 10)
+        .toList();
+
+    return Column(
+      children: [
+        header('Sürüjileri saýla', () {
+          setState(() => page = 1);
+        }),
+        Padding(
+          padding: const EdgeInsets.all(18),
+          child: Container(
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE2F5EB),
+              borderRadius: BorderRadius.circular(17),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.location_on, color: green),
+                const SizedBox(width: 9),
+                Expanded(child: Text(destination)),
+                Text(
+                  '$fare TMT',
+                  style: const TextStyle(
+                    color: green,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: filtered.isEmpty
+              ? const Center(
+                  child: Text('Häzirlikçe sürüji teklibi ýok.'),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  itemCount: filtered.length,
+                  itemBuilder: (_, i) {
+                    final d = filtered[i];
+                    return driverCard(d);
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget driverCard(Driver d) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 27,
+                backgroundColor: const Color(0xFFE2F5EB),
+                child: Text(
+                  d.image,
+                  style: const TextStyle(
+                    color: green,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 20,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(d.name,
+                        style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold)),
+                    Text(d.car,
+                        style: const TextStyle(color: Colors.grey)),
+                    Text('★ ${d.rating} • ${d.minutes} minut',
+                        style: const TextStyle(
+                            color: Colors.orange, fontSize: 12)),
+                  ],
+                ),
+              ),
+              Column(
+                children: [
+                  Text(
+                    '${d.price} TMT',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                      color: green,
+                    ),
+                  ),
+                  const Text('Sürüjiniň bahasy',
+                      style: TextStyle(fontSize: 10)),
+                ],
+              ),
+            ],
+          ),
+          const Divider(height: 25),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  d.price == fare ? 'Bahanyň bilen ylalaşýar' :
+                  'Başga baha teklip edýär',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  setState(() {
+                    selectedDriver = d;
+                    page = 3;
+                  });
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: green,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Saýla'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget acceptedScreen() {
+    final d = selectedDriver;
+    if (d == null) return const SizedBox();
 
     return Padding(
       padding: const EdgeInsets.all(22),
       child: Column(
         children: [
-          const SizedBox(height: 30),
-          const Icon(
-            Icons.check_circle,
-            color: Color(0xFF16A36A),
-            size: 75,
+          const SizedBox(height: 40),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: const BoxDecoration(
+              color: Color(0xFFE2F5EB),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.check_circle,
+                color: green, size: 55),
           ),
-          const SizedBox(height: 15),
+          const SizedBox(height: 20),
           const Text(
-            'Sürüji kabul etdi!',
-            style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 25),
-          Card(
-            child: ListTile(
-              leading: const CircleAvatar(
-                child: Icon(Icons.person),
-              ),
-              title: Text(driver.name),
-              subtitle: Text(driver.car),
-              trailing: Text('★ ${driver.rating}'),
+            'Sürüji saýlandy!',
+            style: TextStyle(
+              fontSize: 25,
+              fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(height: 15),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.directions_car),
-              title: Text(driver.plate),
-              subtitle: const Text('Awtoulag belgisi'),
+          const Text(
+            'Bu häzirlikçe synag görnüşindäki saýlawdyr.',
+            style: TextStyle(color: Colors.grey),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 30),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Column(
+              children: [
+                CircleAvatar(
+                  radius: 36,
+                  backgroundColor: const Color(0xFFE2F5EB),
+                  child: Text(
+                    d.image,
+                    style: const TextStyle(
+                      color: green,
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(d.name,
+                    style: const TextStyle(
+                        fontSize: 21, fontWeight: FontWeight.bold)),
+                Text(d.car),
+                Text('★ ${d.rating}'),
+                const Divider(height: 30),
+                infoRow('Awtoulag belgisi', d.plate),
+                infoRow('Barmaly ýer', destination),
+                infoRow('Sürüjiniň bahasy', '${d.price} TMT'),
+              ],
             ),
           ),
-          const SizedBox(height: 15),
-          Text('Baha: $fare TMT'),
           const Spacer(),
           SizedBox(
             width: double.infinity,
-            height: 55,
+            height: 54,
             child: ElevatedButton.icon(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ChatScreen(driver: driver),
-                  ),
-                );
-              },
-              icon: const Icon(Icons.chat),
-              label: const Text('Sürüji bilen habarlaş'),
+              onPressed: () => openChat(d),
+              icon: const Icon(Icons.chat_bubble_outline),
+              label: const Text('Sürüji bilen çat'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF16A36A),
+                backgroundColor: green,
                 foregroundColor: Colors.white,
               ),
             ),
           ),
-          const SizedBox(height: 15),
           TextButton(
             onPressed: () {
               setState(() {
-                acceptedDriver = null;
-                page = 0;
+                selectedDriver = null;
                 destination = '';
-                fareController.clear();
                 destinationController.clear();
+                page = 0;
               });
             },
-            child: const Text('Täze sargyt'),
+            child: const Text('Täze syýahat'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget infoRow(String title, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(title,
+                style: const TextStyle(color: Colors.grey)),
+          ),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget header(String title, VoidCallback back) {
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+      child: Row(
+        children: [
+          IconButton(
+            onPressed: back,
+            icon: const Icon(Icons.arrow_back),
+          ),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ],
       ),
@@ -576,8 +834,7 @@ class _TaxiHomeState extends State<TaxiHome> {
 }
 
 class ChatScreen extends StatefulWidget {
-  final TaxiDriver driver;
-
+  final Driver driver;
   const ChatScreen({super.key, required this.driver});
 
   @override
@@ -606,22 +863,22 @@ class _ChatScreenState extends State<ChatScreen> {
           Expanded(
             child: messages.isEmpty
                 ? const Center(
-                    child: Text('Sürüjä habar ýazyp bilersiň.'),
+                    child: Text('Habarlaşma başla'),
                   )
                 : ListView.builder(
                     padding: const EdgeInsets.all(15),
                     itemCount: messages.length,
-                    itemBuilder: (_, index) => Align(
+                    itemBuilder: (_, i) => Align(
                       alignment: Alignment.centerRight,
                       child: Container(
                         margin: const EdgeInsets.only(bottom: 10),
                         padding: const EdgeInsets.all(13),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF16A36A),
-                          borderRadius: BorderRadius.circular(14),
+                          color: green,
+                          borderRadius: BorderRadius.circular(15),
                         ),
                         child: Text(
-                          messages[index],
+                          messages[i],
                           style: const TextStyle(color: Colors.white),
                         ),
                       ),
@@ -630,7 +887,7 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
           SafeArea(
             child: Padding(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(12),
               child: Row(
                 children: [
                   Expanded(
@@ -643,10 +900,6 @@ class _ChatScreenState extends State<ChatScreen> {
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(
-                      Icons.send,
-                      color: Color(0xFF16A36A),
-                    ),
                     onPressed: () {
                       if (controller.text.trim().isEmpty) return;
                       setState(() {
@@ -654,6 +907,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         controller.clear();
                       });
                     },
+                    icon: const Icon(Icons.send, color: green),
                   ),
                 ],
               ),
@@ -663,4 +917,97 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
     );
   }
+}
+
+class MapPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final background = Paint()..color = const Color(0xFFE8EFE9);
+    canvas.drawRect(Offset.zero & size, background);
+
+    final road = Paint()
+      ..color = Colors.white
+      ..strokeWidth = 18
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    final smallRoad = Paint()
+      ..color = const Color(0xFFD4E0D7)
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke;
+
+    final random = math.Random(8);
+
+    for (int i = 0; i < 13; i++) {
+      final y = i * 75.0 - 80;
+      final path = Path()
+        ..moveTo(-20, y)
+        ..cubicTo(size.width * .3, y - 45,
+            size.width * .65, y + 55, size.width + 30, y - 10);
+      canvas.drawPath(path, road);
+    }
+
+    for (int i = 0; i < 8; i++) {
+      final x = i * 75.0 - 30;
+      final path = Path()
+        ..moveTo(x, -20)
+        ..cubicTo(x + 35, size.height * .3,
+            x - 30, size.height * .7, x + 25, size.height + 20);
+      canvas.drawPath(path, road);
+    }
+
+    for (int i = 0; i < 30; i++) {
+      final x = random.nextDouble() * size.width;
+      final y = random.nextDouble() * size.height;
+      canvas.drawCircle(
+        Offset(x, y),
+        8 + random.nextDouble() * 12,
+        Paint()..color = const Color(0xFFD9E9DC),
+      );
+    }
+
+    final route = Path()
+      ..moveTo(size.width * .35, size.height * .42)
+      ..cubicTo(size.width * .5, size.height * .35,
+          size.width * .45, size.height * .6,
+          size.width * .68, size.height * .57);
+
+    canvas.drawPath(
+      route,
+      Paint()
+        ..color = green
+        ..strokeWidth = 5
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round,
+    );
+
+    final pin = Offset(size.width * .35, size.height * .42);
+    canvas.drawCircle(pin, 17, Paint()..color = green);
+    canvas.drawCircle(pin, 7, Paint()..color = Colors.white);
+
+    final destination = Offset(size.width * .68, size.height * .57);
+    canvas.drawCircle(destination, 16, Paint()..color = Colors.red);
+    canvas.drawCircle(destination, 6, Paint()..color = Colors.white);
+
+    final textPainter = TextPainter(
+      text: const TextSpan(
+        text: 'DAŞOGUZ',
+        style: TextStyle(
+          color: Color(0xFF52675A),
+          fontSize: 14,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 2,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+
+    textPainter.paint(
+      canvas,
+      Offset(size.width * .25, size.height * .23),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant MapPainter oldDelegate) => false;
 }
