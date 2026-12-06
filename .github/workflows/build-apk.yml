@@ -1,54 +1,25 @@
 
-name: DZ TAXI APK Build
+name: dz_taxi
+description: DZ TAXI - Turkmenistan taxi application
+publish_to: 'none'
 
-on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
+version: 1.0.0+1
 
-permissions:
-  contents: read
+environment:
+  sdk: '>=3.4.0 <4.0.0'
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
+dependencies:
+  flutter:
+    sdk: flutter
 
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+  cupertino_icons: ^1.0.8
+  geolocator: ^14.0.2
 
-      - name: Install Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
 
-      - name: Create Android files
-        run: |
-          flutter create \
-            --platforms=android \
-            --project-name dz_taxi \
-            --org com.dztaxi \
-            /tmp/dz_taxi_scaffold
-          cp -R /tmp/dz_taxi_scaffold/android ./android
+  flutter_lints: ^5.0.0
 
-      - name: Get packages
-        run: flutter pub get
-
-      - name: Build APK with retry
-        run: |
-          for attempt in 1 2 3 4; do
-            if flutter build apk --release; then
-              exit 0
-            fi
-            echo "Retry number $attempt"
-            sleep 60
-          done
-          exit 1
-
-      - name: Save APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: DZ-TAXI-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+flutter:
+  uses-material-design: true
