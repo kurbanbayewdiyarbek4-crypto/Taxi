@@ -1,3 +1,4 @@
+
 name: DZ TAXI APK BUILD v4.1
 
 on:
@@ -44,12 +45,16 @@ jobs:
         run: |
           test -f pubspec.yaml
           test -f lib/main.dart
+          test -f assets/icon/app_icon.png
 
       - name: Clean Flutter
         run: flutter clean
 
       - name: Get Dependencies
         run: flutter pub get
+
+      - name: Generate App Launcher Icon
+        run: dart run flutter_launcher_icons
 
       - name: Build Release APK
         run: flutter build apk --release
@@ -67,4 +72,6 @@ jobs:
         run: |
           echo "## DZ TAXI v4.1" >> $GITHUB_STEP_SUMMARY
           echo "APK build successful!" >> $GITHUB_STEP_SUMMARY
+          echo "DZ TAXI launcher icon generated." >> $GITHUB_STEP_SUMMARY
           echo "Your Android APK is ready." >> $GITHUB_STEP_SUMMARY
+          
