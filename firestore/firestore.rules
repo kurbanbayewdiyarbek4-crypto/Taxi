@@ -1,0 +1,143 @@
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.admin == true;
+    }
+
+    // USER PROFILES
+    match /users/{userId} {
+
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'name',
+          'email',
+          'photoUrl',
+          'role',
+          'createdAt',
+          'lastLogin'
+        ])
+        && (
+          !('role' in request.resource.data)
+          || request.resource.data.role == 'passenger'
+        );
+
+      allow read: if signedIn()
+        && (request.auth.uid == userId || isAdmin());
+
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.uid == userId
+        && request.resource.data.diff(resource.data)
+          .affectedKeys()
+          .hasOnly([
+            'name',
+            'email',
+            'photoUrl',
+            'lastLogin'
+          ]);
+
+      allow delete: if false;
+    }
+
+    // RIDE ORDERS
+    match /orders/{orderId} {
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'passengerId',
+          'passengerName',
+          'from',
+          'to',
+          'note',
+          'rideType',
+          'privateRide',
+          'estimatedPrice',
+          'currency',
+          'status',
+          'driverId',
+          'paymentMethod',
+          'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'passengerId',
+          'from',
+          'to',
+          'rideType',
+          'privateRide',
+          'estimatedPrice',
+          'currency',
+          'status',
+          'driverId',
+          'createdAt'
+        ])
+        && request.resource.data.passengerId == request.auth.uid
+        && request.resource.data.from is string
+        && request.resource.data.from.size() > 0
+        && request.resource.data.to is string
+        && request.resource.data.to.size() > 0
+        && request.resource.data.rideType in [
+          'Economy',
+          'Comfort',
+          'Business'
+        ]
+        && request.resource.data.privateRide is bool
+        && request.resource.data.estimatedPrice is number
+        && request.resource.data.estimatedPrice >= 0
+        && request.resource.data.currency == 'TMT'
+        && request.resource.data.status == 'searching'
+        && request.resource.data.driverId == null
+        && request.resource.data.createdAt == request.time;
+
+      allow read: if signedIn()
+        && (
+          resource.data.passengerId == request.auth.uid
+          || resource.data.driverId == request.auth.uid
+          || isAdmin()
+        );
+
+      // Order status changes are handled by trusted backend functions.
+      allow update, delete: if false;
+    }
+
+    // DRIVER APPLICATIONS
+    match /driverApplications/{driverId} {
+
+      allow create: if signedIn()
+        && request.auth.uid == driverId
+        && request.resource.data.uid == driverId
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'name',
+          'phone',
+          'car',
+          'plate',
+          'license',
+          'status',
+          'createdAt'
+        ])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time;
+
+      allow read: if signedIn()
+        && (
+          request.auth.uid == driverId
+          || isAdmin()
+        );
+
+      // Only trusted backend/admin processes may approve applications.
+      allow update, delete: if false;
+    }
+  }
+}
