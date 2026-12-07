@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -7,8 +8,74 @@ import 'package:geolocator/geolocator.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
-  runApp(const DzTaxiApp());
+  try {
+    await Firebase.initializeApp();
+    runApp(const DzTaxiApp());
+  } catch (error, stackTrace) {
+    runApp(FirebaseStartupErrorApp(error: error.toString()));
+    debugPrint('DZ TAXI Firebase initialization failed: $error');
+    debugPrintStack(stackTrace: stackTrace);
+  }
+}
+
+class FirebaseStartupErrorApp extends StatelessWidget {
+  final String error;
+
+  const FirebaseStartupErrorApp({super.key, required this.error});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        backgroundColor: const Color(0xFFF5F7F5),
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.cloud_off, color: Colors.red, size: 64),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Firebase birikmedi',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Firebase başlangyç sazlamasynda ýalňyşlyk ýüze çykdy. Aşakdaky maglumat tehniki sebäbini görkezýär.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 18),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.black12),
+                    ),
+                    child: SelectableText(
+                      error,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Bu ýazgyny göçürip iberseňiz, sebäbini anyklap bileris.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.black54),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 const green = Color(0xFF087F45);
