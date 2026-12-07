@@ -1,963 +1,1697 @@
-import 'dart:async';
-import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:geolocator/geolocator.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
-
-const brand = Color(0xFF087F45);
-const cityCenter = LatLng(41.8333, 59.9667);
-final auth = FirebaseAuth.instance;
-final db = FirebaseFirestore.instance;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
-  await GoogleSignIn.instance.initialize();
-  runApp(const DzTaxiApp());
+
+  try {
+    await Firebase.initializeApp();
+    runApp(const DZTaxiApp());
+  } catch (e) {
+    runApp(FirebaseErrorApp(error: e.toString()));
+  }
 }
 
-class DzTaxiApp extends StatefulWidget {
-  const DzTaxiApp({super.key});
+// ============================================================
+// DZ TAXI - MAIN APPLICATION
+// ============================================================
+
+class DZTaxiApp extends StatefulWidget {
+  const DZTaxiApp({super.key});
+
   @override
-  State<DzTaxiApp> createState() => _DzTaxiAppState();
+  State<DZTaxiApp> createState() => _DZTaxiAppState();
 }
 
-class _DzTaxiAppState extends State<DzTaxiApp> {
-  ThemeMode mode = ThemeMode.light;
+class _DZTaxiAppState extends State<DZTaxiApp> {
+  bool darkMode = false;
+
+  void changeTheme(bool value) {
+    setState(() => darkMode = value);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final light = ThemeData(
-      useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(seedColor: brand),
-      scaffoldBackgroundColor: const Color(0xFFF5F7F5),
-      appBarTheme: const AppBarTheme(centerTitle: false),
-      cardTheme: CardThemeData(
-        elevation: 1,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      ),
-    );
-    final dark = ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.dark,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: brand,
-        brightness: Brightness.dark,
-      ),
-    );
     return MaterialApp(
-      title: 'DZ TAXI',
       debugShowCheckedModeBanner: false,
-      theme: light,
-      darkTheme: dark,
-      themeMode: mode,
-      home: SplashPage(
-        onThemeChanged: (v) => setState(() => mode = v),
-        themeMode: mode,
+      title: 'DZ TAXI',
+      themeMode: darkMode ? ThemeMode.dark : ThemeMode.light,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF13A66B),
+          brightness: Brightness.light,
+        ),
+        scaffoldBackgroundColor: const Color(0xFFF5F7F6),
+        appBarTheme: const AppBarTheme(
+          centerTitle: false,
+          elevation: 0,
+        ),
+      ),
+      darkTheme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF13A66B),
+          brightness: Brightness.dark,
+        ),
+      ),
+      home: AppGate(
+        darkMode: darkMode,
+        onThemeChanged: changeTheme,
       ),
     );
   }
 }
 
-class SplashPage extends StatefulWidget {
-  final ValueChanged<ThemeMode> onThemeChanged;
-  final ThemeMode themeMode;
-  const SplashPage({super.key, required this.onThemeChanged, required this.themeMode});
+// ============================================================
+// FIREBASE ERROR SCREEN
+// ============================================================
+
+class FirebaseErrorApp extends StatelessWidget {
+  final String error;
+
+  const FirebaseErrorApp({super.key, required this.error});
+
   @override
-  State<SplashPage> createState() => _SplashPageState();
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.cloud_off, size: 65, color: Colors.red),
+                const SizedBox(height: 20),
+                const Text(
+                  'Firebase birikmedi',
+                  style: TextStyle(
+                    fontSize: 23,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Firebase konfigurasiýasyny barlaň.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 15),
+                SelectableText(error),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _SplashPageState extends State<SplashPage> {
+// ============================================================
+// APP GATE
+// ============================================================
+
+class AppGate extends StatelessWidget {
+  final bool darkMode;
+  final Function(bool) onThemeChanged;
+
+  const AppGate({
+    super.key,
+    required this.darkMode,
+    required this.onThemeChanged,
+  });
+
   @override
-  void initState() {
-    super.initState();
-    Future.delayed(const Duration(milliseconds: 1500), () {
-      if (!mounted) return;
-      Navigator.pushReplacement(context, MaterialPageRoute(
-        builder: (_) => PassengerHome(
-          onThemeChanged: widget.onThemeChanged,
-          themeMode: widget.themeMode,
-        ),
-      ));
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const LoadingScreen();
+        }
+
+        if (snapshot.hasData) {
+          return PassengerHome(
+            user: snapshot.data!,
+            darkMode: darkMode,
+            onThemeChanged: onThemeChanged,
+          );
+        }
+
+        return const WelcomeScreen();
+      },
+    );
+  }
+}
+
+// ============================================================
+// LOADING
+// ============================================================
+
+class LoadingScreen extends StatelessWidget {
+  const LoadingScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: Center(
+        child: CircularProgressIndicator(),
+      ),
+    );
+  }
+}
+
+// ============================================================
+// AUTHENTICATION SERVICE
+// ============================================================
+
+class AuthService {
+  static Future<void>? _googleInit;
+
+  static Future<void> _initializeGoogle() {
+    _googleInit ??= GoogleSignIn.instance.initialize();
+    return _googleInit!;
+  }
+
+  static Future<UserCredential> signInGoogle() async {
+    await _initializeGoogle();
+
+    final account = await GoogleSignIn.instance.authenticate();
+    final authentication = account.authentication;
+
+    final credential = GoogleAuthProvider.credential(
+      idToken: authentication.idToken,
+    );
+
+    return FirebaseAuth.instance.signInWithCredential(credential);
+  }
+
+  static Future<UserCredential> signInEmail(
+    String email,
+    String password,
+  ) {
+    return FirebaseAuth.instance.signInWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+  }
+
+  static Future<UserCredential> registerEmail(
+    String name,
+    String email,
+    String password,
+  ) async {
+    final result =
+        await FirebaseAuth.instance.createUserWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+
+    await result.user?.updateDisplayName(name.trim());
+
+    await FirebaseFirestore.instance
+        .collection('users')
+        .doc(result.user!.uid)
+        .set({
+      'uid': result.user!.uid,
+      'name': name.trim(),
+      'email': email.trim(),
+      'role': 'passenger',
+      'createdAt': FieldValue.serverTimestamp(),
     });
+
+    return result;
+  }
+
+  static Future<void> saveUser(User user) async {
+    await FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.uid)
+        .set({
+      'uid': user.uid,
+      'name': user.displayName ?? '',
+      'email': user.email ?? '',
+      'photoUrl': user.photoURL ?? '',
+      'lastLogin': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  static Future<void> signOut() async {
+    try {
+      await GoogleSignIn.instance.signOut();
+    } catch (_) {}
+
+    await FirebaseAuth.instance.signOut();
+  }
+}
+
+// ============================================================
+// WELCOME SCREEN
+// ============================================================
+
+class WelcomeScreen extends StatelessWidget {
+  const WelcomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(25),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Spacer(),
+              Container(
+                width: 85,
+                height: 85,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF13A66B),
+                  borderRadius: BorderRadius.circular(25),
+                ),
+                child: const Icon(
+                  Icons.local_taxi,
+                  color: Colors.white,
+                  size: 48,
+                ),
+              ),
+              const SizedBox(height: 25),
+              const Text(
+                'DZ TAXI',
+                style: TextStyle(
+                  fontSize: 36,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 2,
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Siziň ýoluňyz, siziň rahatlygyňyz.',
+                style: TextStyle(fontSize: 17),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'Türkmenistanda amatly we ygtybarly taksi hyzmaty.',
+                style: TextStyle(fontSize: 15),
+              ),
+              const Spacer(),
+              SizedBox(
+                width: double.infinity,
+                height: 55,
+                child: FilledButton(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const AuthScreen(),
+                      ),
+                    );
+                  },
+                  child: const Text('Ulgama girmek'),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                height: 55,
+                child: OutlinedButton(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const PassengerHomeGuest(),
+                      ),
+                    );
+                  },
+                  child: const Text('Hasaba girmezden görmek'),
+                ),
+              ),
+              const SizedBox(height: 25),
+              const Center(
+                child: Text(
+                  'DZ TAXI © 2026',
+                  style: TextStyle(color: Colors.grey),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================
+// AUTH SCREEN
+// ============================================================
+
+class AuthScreen extends StatefulWidget {
+  const AuthScreen({super.key});
+
+  @override
+  State<AuthScreen> createState() => _AuthScreenState();
+}
+
+class _AuthScreenState extends State<AuthScreen> {
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
+  final nameController = TextEditingController();
+
+  bool registerMode = false;
+  bool loading = false;
+  bool hidePassword = true;
+
+  @override
+  void dispose() {
+    emailController.dispose();
+    passwordController.dispose();
+    nameController.dispose();
+    super.dispose();
+  }
+
+  void showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> emailAction() async {
+    if (emailController.text.trim().isEmpty ||
+        passwordController.text.isEmpty) {
+      showMessage('Maglumatlary doly giriziň');
+      return;
+    }
+
+    if (registerMode && nameController.text.trim().isEmpty) {
+      showMessage('Adyňyzy giriziň');
+      return;
+    }
+
+    setState(() => loading = true);
+
+    try {
+      if (registerMode) {
+        await AuthService.registerEmail(
+          nameController.text,
+          emailController.text,
+          passwordController.text,
+        );
+      } else {
+        await AuthService.signInEmail(
+          emailController.text,
+          passwordController.text,
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      showMessage(authErrorText(e.code));
+    } catch (e) {
+      showMessage('Ýalňyşlyk: $e');
+    }
+
+    if (mounted) setState(() => loading = false);
+  }
+
+  Future<void> googleAction() async {
+    setState(() => loading = true);
+
+    try {
+      final result = await AuthService.signInGoogle();
+      if (result.user != null) {
+        await AuthService.saveUser(result.user!);
+      }
+    } catch (e) {
+      showMessage('Google arkaly giriş başa barmady: $e');
+    }
+
+    if (mounted) setState(() => loading = false);
+  }
+
+  String authErrorText(String code) {
+    switch (code) {
+      case 'email-already-in-use':
+        return 'Bu e-poçta eýýäm hasaba alnan';
+      case 'invalid-email':
+        return 'E-poçta salgysy nädogry';
+      case 'weak-password':
+        return 'Parol örän ýönekeý';
+      case 'user-not-found':
+        return 'Ulanyjy tapylmady';
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'E-poçta ýa-da parol nädogry';
+      case 'network-request-failed':
+        return 'Internet birikmesini barlaň';
+      default:
+        return 'Ýalňyşlyk: $code';
+    }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Stack(fit: StackFit.expand, children: [
-      Container(decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xFF064D2D), Color(0xFF0B9A55)],
-          begin: Alignment.topLeft, end: Alignment.bottomRight,
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('DZ TAXI')),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 25),
+              Text(
+                registerMode ? 'Hasap döretmek' : 'Hoş geldiňiz!',
+                style: const TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text('DZ TAXI hasabyňyza giriň.'),
+              const SizedBox(height: 30),
+              if (registerMode) ...[
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(
+                    labelText: 'Adyňyz',
+                    prefixIcon: Icon(Icons.person_outline),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 15),
+              ],
+              TextField(
+                controller: emailController,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'E-poçta',
+                  prefixIcon: Icon(Icons.email_outlined),
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 15),
+              TextField(
+                controller: passwordController,
+                obscureText: hidePassword,
+                decoration: InputDecoration(
+                  labelText: 'Parol',
+                  prefixIcon: const Icon(Icons.lock_outline),
+                  border: const OutlineInputBorder(),
+                  suffixIcon: IconButton(
+                    onPressed: () {
+                      setState(() => hidePassword = !hidePassword);
+                    },
+                    icon: Icon(
+                      hidePassword
+                          ? Icons.visibility
+                          : Icons.visibility_off,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 22),
+              SizedBox(
+                height: 53,
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: loading ? null : emailAction,
+                  child: loading
+                      ? const CircularProgressIndicator()
+                      : Text(registerMode ? 'Hasap döret' : 'Girmek'),
+                ),
+              ),
+              const SizedBox(height: 15),
+              SizedBox(
+                height: 53,
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: loading ? null : googleAction,
+                  icon: const Icon(Icons.g_mobiledata, size: 30),
+                  label: const Text('Google bilen girmek'),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Center(
+                child: TextButton(
+                  onPressed: () {
+                    setState(() => registerMode = !registerMode);
+                  },
+                  child: Text(
+                    registerMode
+                        ? 'Hasabyňyz barmy? Giriň'
+                        : 'Täze hasap döretmek',
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'Hasabyňyza gireniňizde ulanyjy maglumatlaryňyz '
+                'DZ TAXI ulgamynda saklanýar.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.grey, fontSize: 12),
+              ),
+            ],
+          ),
         ),
-      )),
-      const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.local_taxi_rounded, color: Colors.white, size: 82),
-        SizedBox(height: 12),
-        Text('DZ TAXI', style: TextStyle(color: Colors.white, fontSize: 38,
-          fontWeight: FontWeight.w900, letterSpacing: 3)),
-        SizedBox(height: 8),
-        Text('Daşoguzdan başlaýar', style: TextStyle(color: Colors.white70, fontSize: 16)),
-        SizedBox(height: 30),
-        SizedBox(width: 24, height: 24, child: CircularProgressIndicator(
-          color: Colors.white, strokeWidth: 2)),
-      ])),
-    ]),
-  );
-}
-
-class Place {
-  final String name;
-  final LatLng point;
-  const Place(this.name, this.point);
-}
-
-const places = <Place>[
-  Place('Daşoguz şäher merkezi', LatLng(41.8333, 59.9667)),
-  Place('Ak bazar', LatLng(41.8420, 59.9740)),
-  Place('Baý bazar', LatLng(41.8255, 59.9580)),
-  Place('Ruhýet köşgi', LatLng(41.8390, 59.9510)),
-  Place('Daşoguz howa menzili', LatLng(41.7590, 59.8350)),
-  Place('Demir ýol menzili', LatLng(41.8400, 59.9800)),
-  Place('Gorogly köçesi', LatLng(41.8310, 59.9700)),
-  Place('Köneürgenç', LatLng(42.3270, 59.1540)),
-  Place('Şabat', LatLng(41.6500, 59.9000)),
-  Place('Akdepe', LatLng(42.0550, 59.3850)),
-];
-
-enum RideClass { economy, comfort, business }
-
-extension RideClassInfo on RideClass {
-  String get title => switch (this) {
-    RideClass.economy => 'Ekonom',
-    RideClass.comfort => 'Komfort',
-    RideClass.business => 'Business',
-  };
-  String get detail => switch (this) {
-    RideClass.economy => 'Amatly gündelik syýahat',
-    RideClass.comfort => 'Has giň we rahat awtoulag',
-    RideClass.business => 'Ýokary derejeli hyzmat',
-  };
-  double get multiplier => switch (this) {
-    RideClass.economy => 1.0,
-    RideClass.comfort => 1.35,
-    RideClass.business => 1.8,
-  };
-  IconData get icon => switch (this) {
-    RideClass.economy => Icons.directions_car,
-    RideClass.comfort => Icons.airline_seat_recline_extra,
-    RideClass.business => Icons.workspace_premium,
-  };
-}
-
-class FareCalculator {
-  static int calculate(LatLng from, LatLng to, RideClass type, {bool privateRide = true}) {
-    final km = const Distance().as(LengthUnit.Kilometer, from, to);
-    final base = 8 + (km * 2.2);
-    final privateMultiplier = privateRide ? 1.0 : 0.8;
-    return (base * type.multiplier * privateMultiplier).ceil().clamp(10, 100000).toInt();
+      ),
+    );
   }
 }
+
+// ============================================================
+// GUEST HOME
+// ============================================================
+
+class PassengerHomeGuest extends StatelessWidget {
+  const PassengerHomeGuest({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('DZ TAXI')),
+      body: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            const RouteBanner(),
+            const SizedBox(height: 25),
+            const Text(
+              'Taksi sargyt etmek üçin hasaba giriň.',
+              style: TextStyle(fontSize: 17),
+            ),
+            const SizedBox(height: 15),
+            FilledButton(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const AuthScreen(),
+                  ),
+                );
+              },
+              child: const Text('Ulgama girmek'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================
+// PASSENGER HOME
+// ============================================================
 
 class PassengerHome extends StatefulWidget {
-  final ValueChanged<ThemeMode> onThemeChanged;
-  final ThemeMode themeMode;
-  const PassengerHome({super.key, required this.onThemeChanged, required this.themeMode});
+  final User user;
+  final bool darkMode;
+  final Function(bool) onThemeChanged;
+
+  const PassengerHome({
+    super.key,
+    required this.user,
+    required this.darkMode,
+    required this.onThemeChanged,
+  });
+
   @override
   State<PassengerHome> createState() => _PassengerHomeState();
 }
 
 class _PassengerHomeState extends State<PassengerHome> {
-  final mapController = MapController();
-  Place? destination;
-  LatLng pickup = cityCenter;
-  String pickupLabel = 'Daşoguz şäher merkezi';
-  RideClass rideClass = RideClass.economy;
-  bool privateRide = true;
-  bool gettingLocation = false;
-
-  int get fare => destination == null ? 0 :
-      FareCalculator.calculate(pickup, destination!.point, rideClass, privateRide: privateRide);
-
-  Future<void> locateMe() async {
-    setState(() => gettingLocation = true);
-    try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        throw Exception('Ýerleşýän ýeriň hyzmaty öçürilen');
-      }
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-        throw Exception('Ýerleşýän ýeri ulanmaga rugsat berilmedi');
-      }
-      final p = await Geolocator.getCurrentPosition();
-      pickup = LatLng(p.latitude, p.longitude);
-      pickupLabel = 'Häzirki ýerleşýän ýerim';
-      mapController.move(pickup, 14);
-    } catch (e) {
-      if (mounted) _message(e.toString().replaceFirst('Exception: ', ''));
-    }
-    if (mounted) setState(() => gettingLocation = false);
-  }
-
-  void _message(String value) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(value)));
-
-  Future<void> requestRide() async {
-    if (destination == null) {
-      _message('Ilki barmaly ýeriňizi saýlaň');
-      return;
-    }
-    if (auth.currentUser == null) {
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthPage()));
-      if (auth.currentUser == null) return;
-    }
-    final user = auth.currentUser!;
-    final data = {
-      'passengerId': user.uid,
-      'passengerName': user.displayName ?? 'Ýolagçy',
-      'passengerPhoto': user.photoURL ?? '',
-      'pickupLabel': pickupLabel,
-      'destination': destination!.name,
-      'pickupLat': pickup.latitude,
-      'pickupLng': pickup.longitude,
-      'destinationLat': destination!.point.latitude,
-      'destinationLng': destination!.point.longitude,
-      'rideClass': rideClass.title,
-      'privateRide': privateRide,
-      'fareTmt': fare,
-      'status': 'searching',
-      'driverId': null,
-      'paymentMethod': 'cash_between_passenger_and_driver',
-      'createdAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    };
-    try {
-      final ref = await db.collection('orders').add(data);
-      if (!mounted) return;
-      Navigator.push(context, MaterialPageRoute(builder: (_) => RideStatusPage(orderId: ref.id)));
-    } catch (e) {
-      _message('Sargyt döredilmedi: $e');
-    }
-  }
+  int selectedTab = 0;
 
   @override
   Widget build(BuildContext context) {
+    final pages = [
+      PassengerPage(user: widget.user),
+      RideHistoryPage(user: widget.user),
+      SettingsPage(
+        user: widget.user,
+        darkMode: widget.darkMode,
+        onThemeChanged: widget.onThemeChanged,
+      ),
+    ];
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('DZ TAXI', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1)),
-        actions: [
-          IconButton(tooltip: 'Sargytlar taryhy', icon: const Icon(Icons.history),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HistoryPage()))),
-          IconButton(tooltip: 'Sozlamalar', icon: const Icon(Icons.settings_outlined),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
-              SettingsPage(onThemeChanged: widget.onThemeChanged, themeMode: widget.themeMode)))),
+      body: IndexedStack(
+        index: selectedTab,
+        children: pages,
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: selectedTab,
+        onDestinationSelected: (index) {
+          setState(() => selectedTab = index);
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.local_taxi_outlined),
+            selectedIcon: Icon(Icons.local_taxi),
+            label: 'Taksi',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.history),
+            label: 'Sargytlar',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.settings_outlined),
+            label: 'Sazlamalar',
+          ),
         ],
       ),
-      body: Column(children: [
-        Expanded(flex: 5, child: FlutterMap(
-          mapController: mapController,
-          options: const MapOptions(initialCenter: cityCenter, initialZoom: 12),
-          children: [
-            TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'com.dztaxi.dztaxi'),
-            MarkerLayer(markers: [
-              Marker(point: pickup, width: 42, height: 42,
-                child: const Icon(Icons.my_location, color: brand, size: 36)),
-              if (destination != null) Marker(point: destination!.point, width: 42, height: 42,
-                child: const Icon(Icons.location_on, color: Colors.red, size: 40)),
-            ]),
-          ],
-        )),
-        Expanded(flex: 6, child: ListView(padding: const EdgeInsets.fromLTRB(14, 8, 14, 18), children: [
-          Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(children: [
-            Row(children: [
-              const Icon(Icons.trip_origin, color: brand),
-              const SizedBox(width: 10),
-              Expanded(child: Text(pickupLabel, style: const TextStyle(fontWeight: FontWeight.w600))),
-              IconButton(onPressed: gettingLocation ? null : locateMe,
-                icon: gettingLocation ? const SizedBox(width: 20, height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.gps_fixed)),
-            ]),
-            const Divider(),
-            Row(children: [
-              const Icon(Icons.location_on, color: Colors.red),
-              const SizedBox(width: 10),
-              Expanded(child: DropdownButton<Place>(
-                isExpanded: true, value: destination, hint: const Text('Nirä gitmeli?'),
-                underline: const SizedBox.shrink(),
-                items: places.map((p) => DropdownMenuItem(value: p, child: Text(p.name,
-                  overflow: TextOverflow.ellipsis))).toList(),
-                onChanged: (v) {
-                  setState(() => destination = v);
-                  if (v != null) mapController.move(v.point, 13);
-                },
-              )),
-            ]),
-          ]))),
-          const Padding(padding: EdgeInsets.fromLTRB(4, 8, 4, 4),
-            child: Text('Awtoulag görnüşi', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
-          ...RideClass.values.map((v) => Card(
-            child: RadioListTile<RideClass>(
-              value: v, groupValue: rideClass, onChanged: (x) => setState(() => rideClass = x!),
-              secondary: Icon(v.icon, color: brand, size: 30),
-              title: Text(v.title, style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text(v.detail),
-              controlAffinity: ListTileControlAffinity.trailing,
-            ),
-          )),
-          Card(child: SwitchListTile(
-            value: privateRide, onChanged: (v) => setState(() => privateRide = v),
-            title: const Text('Diňe özüm üçin'),
-            subtitle: const Text('Awtoulagy başga ýolagçy bilen paýlaşma'),
-            secondary: const Icon(Icons.lock_outline, color: brand),
-          )),
-          Card(child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
-            const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Takmynan nyrh', style: TextStyle(color: Colors.grey)),
-              Text('Ýol we awtoulag görnüşine görä', style: TextStyle(fontSize: 12)),
-            ])),
-            Text(destination == null ? '— TMT' : '$fare TMT',
-              style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: brand)),
-          ]))),
-          SizedBox(height: 54, child: FilledButton.icon(
-            onPressed: requestRide, icon: const Icon(Icons.local_taxi),
-            label: const Text('Taksi çagyr', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-          )),
-          const SizedBox(height: 8),
-          const Text('Töleg müşderi bilen sürüjiniň arasynda özara ylalaşyk esasynda amala aşyrylýar.',
-            textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.grey)),
-        ])),
-      ]),
     );
   }
 }
 
-class AuthPage extends StatefulWidget {
-  const AuthPage({super.key});
-  @override
-  State<AuthPage> createState() => _AuthPageState();
-}
+// ============================================================
+// ROUTE BANNER
+// ============================================================
 
-class _AuthPageState extends State<AuthPage> {
-  final phone = TextEditingController(text: '+90');
-  final sms = TextEditingController();
-  String? verificationId;
-  int? resendToken;
-  bool busy = false;
-  bool sent = false;
-
-  void message(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
-
-  Future<void> googleLogin() async {
-    setState(() => busy = true);
-    try {
-      final account = await GoogleSignIn.instance.authenticate();
-      final token = account.authentication.idToken;
-      if (token == null) throw Exception('Google ID token tapylmady. Firebase OAuth sazlamasyny barlaň.');
-      final credential = GoogleAuthProvider.credential(idToken: token);
-      await auth.signInWithCredential(credential);
-      await _saveUser();
-      if (mounted) Navigator.pop(context);
-    } on GoogleSignInException catch (e) {
-      if (e.code != GoogleSignInExceptionCode.canceled) message('Google giriş ýalňyşlygy: ${e.code}');
-    } on FirebaseAuthException catch (e) {
-      message('Firebase: ${e.message ?? e.code}');
-    } catch (e) {
-      message('Giriş şowsuz: $e');
-    }
-    if (mounted) setState(() => busy = false);
-  }
-
-  Future<void> sendSms() async {
-    final number = phone.text.replaceAll(' ', '').trim();
-    if (!RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(number)) {
-      message('Telefon belgisini +90 ýa-da +993 bilen doly ýazyň.');
-      return;
-    }
-    setState(() => busy = true);
-    try {
-      await auth.verifyPhoneNumber(
-        phoneNumber: number,
-        timeout: const Duration(seconds: 60),
-        forceResendingToken: resendToken,
-        verificationCompleted: (credential) async {
-          await auth.signInWithCredential(credential);
-          await _saveUser();
-          if (mounted) Navigator.pop(context);
-        },
-        verificationFailed: (e) => message('SMS ýalňyşlygy: ${e.message ?? e.code}'),
-        codeSent: (id, token) {
-          if (!mounted) return;
-          setState(() { verificationId = id; resendToken = token; sent = true; });
-          message('SMS kody iberildi.');
-        },
-        codeAutoRetrievalTimeout: (id) => verificationId = id,
-      );
-    } catch (e) { message('SMS iberilmedi: $e'); }
-    if (mounted) setState(() => busy = false);
-  }
-
-  Future<void> verifySms() async {
-    if (verificationId == null || sms.text.trim().length < 6) {
-      message('6 belgili SMS koduny giriziň.');
-      return;
-    }
-    setState(() => busy = true);
-    try {
-      final credential = PhoneAuthProvider.credential(
-        verificationId: verificationId!, smsCode: sms.text.trim());
-      await auth.signInWithCredential(credential);
-      await _saveUser();
-      if (mounted) Navigator.pop(context);
-    } on FirebaseAuthException catch (e) {
-      message('Tassyklama şowsuz: ${e.message ?? e.code}');
-    } catch (e) { message('Ýalňyşlyk: $e'); }
-    if (mounted) setState(() => busy = false);
-  }
-
-  Future<void> _saveUser() async {
-    final u = auth.currentUser;
-    if (u == null) return;
-    await db.collection('users').doc(u.uid).set({
-      'uid': u.uid, 'name': u.displayName ?? 'Täze ulanyjy',
-      'email': u.email ?? '', 'phone': u.phoneNumber ?? '',
-      'photoUrl': u.photoURL ?? '', 'updatedAt': FieldValue.serverTimestamp(),
-      'createdAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
-  }
-
-  @override
-  void dispose() { phone.dispose(); sms.dispose(); super.dispose(); }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('DZ TAXI hasaby')),
-    body: ListView(padding: const EdgeInsets.all(22), children: [
-      const Icon(Icons.account_circle_outlined, size: 70, color: brand),
-      const SizedBox(height: 12),
-      const Text('Hasabyňyza giriň', textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 22),
-      SizedBox(height: 52, child: OutlinedButton.icon(
-        onPressed: busy ? null : googleLogin,
-        icon: const Icon(Icons.g_mobiledata, size: 30),
-        label: const Text('Google hasaby bilen girmek'),
-      )),
-      const Padding(padding: EdgeInsets.symmetric(vertical: 18), child: Row(children: [
-        Expanded(child: Divider()), Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('ýa-da')),
-        Expanded(child: Divider()),
-      ])),
-      TextField(controller: phone, keyboardType: TextInputType.phone,
-        enabled: !sent, decoration: const InputDecoration(
-          labelText: 'Telefon belgisi', hintText: '+90 5XX XXX XX XX',
-          helperText: 'Türkiýe: +90  |  Türkmenistan: +993',
-          border: OutlineInputBorder(), prefixIcon: Icon(Icons.phone))),
-      if (sent) ...[
-        const SizedBox(height: 14),
-        TextField(controller: sms, keyboardType: TextInputType.number, maxLength: 6,
-          decoration: const InputDecoration(labelText: 'SMS kody', border: OutlineInputBorder())),
-      ],
-      const SizedBox(height: 14),
-      SizedBox(height: 52, child: FilledButton(
-        onPressed: busy ? null : (sent ? verifySms : sendSms),
-        child: busy ? const CircularProgressIndicator(color: Colors.white) :
-          Text(sent ? 'Kody tassyklamak' : 'SMS koduny ibermek'),
-      )),
-      if (sent) TextButton(onPressed: busy ? null : () {
-        setState(() { sent = false; verificationId = null; sms.clear(); });
-      }, child: const Text('Başga belgä SMS ibermek')),
-      const SizedBox(height: 16),
-      const Text('Hasap maglumatlaryňyz Firebase Authentication arkaly goragly saklanýar.',
-        textAlign: TextAlign.center, style: TextStyle(color: Colors.grey, fontSize: 12)),
-    ]),
-  );
-}
-
-class RideStatusPage extends StatelessWidget {
-  final String orderId;
-  const RideStatusPage({super.key, required this.orderId});
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Sargyt ýagdaýy')),
-    body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: db.collection('orders').doc(orderId).snapshots(),
-      builder: (context, snapshot) {
-        if (snapshot.hasError) return Center(child: Text('Ýalňyşlyk: ${snapshot.error}'));
-        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-        final d = snapshot.data!.data();
-        if (d == null) return const Center(child: Text('Sargyt tapylmady'));
-        final status = d['status'] ?? 'searching';
-        final title = switch (status) {
-          'searching' => 'Sürüji gözlenýär',
-          'accepted' => 'Sürüji sargydy kabul etdi',
-          'arrived' => 'Sürüji geldi',
-          'started' => 'Syýahat başlandy',
-          'completed' => 'Syýahat tamamlandy',
-          'cancelled' => 'Sargyt ýatyryldy',
-          _ => 'Sargyt ýagdaýy',
-        };
-        return ListView(padding: const EdgeInsets.all(22), children: [
-          Icon(status == 'searching' ? Icons.search : Icons.local_taxi,
-            size: 76, color: brand),
-          const SizedBox(height: 14),
-          Text(title, textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 22),
-          _info('Nireden', d['pickupLabel'] ?? ''),
-          _info('Nirä', d['destination'] ?? ''),
-          _info('Awtoulag', d['rideClass'] ?? ''),
-          _info('Baha', '${d['fareTmt'] ?? 0} TMT'),
-          _info('Ýolagçy görnüşi', d['privateRide'] == true ? 'Diňe özüm üçin' : 'Paýlaşylýan'),
-          if (status == 'accepted' || status == 'arrived' || status == 'started')
-            FilledButton.icon(onPressed: () => Navigator.push(context,
-              MaterialPageRoute(builder: (_) => RideChatPage(orderId: orderId))),
-              icon: const Icon(Icons.chat), label: const Text('Sürüji bilen habarlaşmak')),
-          if (status == 'searching')
-            OutlinedButton(onPressed: () => db.collection('orders').doc(orderId).update({
-              'status': 'cancelled', 'updatedAt': FieldValue.serverTimestamp(),
-            }), child: const Text('Sargydy ýatyrmak')),
-        ]);
-      },
-    ),
-  );
-
-  Widget _info(String a, String b) => Card(child: ListTile(title: Text(a),
-    subtitle: Text(b, style: const TextStyle(fontWeight: FontWeight.w600))));
-}
-
-class RideChatPage extends StatefulWidget {
-  final String orderId;
-  const RideChatPage({super.key, required this.orderId});
-  @override
-  State<RideChatPage> createState() => _RideChatPageState();
-}
-
-class _RideChatPageState extends State<RideChatPage> {
-  final controller = TextEditingController();
-
-  Future<void> send() async {
-    final text = controller.text.trim();
-    if (text.isEmpty || auth.currentUser == null) return;
-    controller.clear();
-    await db.collection('orders').doc(widget.orderId).collection('messages').add({
-      'text': text, 'senderId': auth.currentUser!.uid,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-  }
-
-  @override
-  void dispose() { controller.dispose(); super.dispose(); }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Syýahat çaty')),
-    body: Column(children: [
-      const Padding(padding: EdgeInsets.all(10), child: Text('Telefon belgileri gizlin saklanýar.',
-        style: TextStyle(color: brand))),
-      Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: db.collection('orders').doc(widget.orderId).collection('messages')
-          .orderBy('createdAt').snapshots(),
-        builder: (context, snap) {
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          final docs = snap.data!.docs;
-          return ListView.builder(padding: const EdgeInsets.all(12), itemCount: docs.length,
-            itemBuilder: (_, i) {
-              final m = docs[i].data();
-              final mine = m['senderId'] == auth.currentUser?.uid;
-              return Align(alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                child: Card(color: mine ? Theme.of(context).colorScheme.primaryContainer : null,
-                  child: Padding(padding: const EdgeInsets.all(12), child: Text(m['text'] ?? ''))));
-            });
-        },
-      )),
-      SafeArea(child: Padding(padding: const EdgeInsets.all(10), child: Row(children: [
-        Expanded(child: TextField(controller: controller, decoration: const InputDecoration(
-          hintText: 'Habar ýazyň...', border: OutlineInputBorder()))),
-        IconButton(onPressed: send, icon: const Icon(Icons.send, color: brand)),
-      ]))),
-    ]),
-  );
-}
-
-class HistoryPage extends StatelessWidget {
-  const HistoryPage({super.key});
-  @override
-  Widget build(BuildContext context) {
-    final user = auth.currentUser;
-    if (user == null) return Scaffold(appBar: AppBar(title: const Text('Sargytlar taryhy')),
-      body: const Center(child: Text('Taryhy görmek üçin hasaba giriň')));
-    return Scaffold(appBar: AppBar(title: const Text('Sargytlar taryhy')),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: db.collection('orders').where('passengerId', isEqualTo: user.uid).snapshots(),
-        builder: (context, snap) {
-          if (snap.hasError) return Center(child: Text('Ýalňyşlyk: ${snap.error}'));
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          if (snap.data!.docs.isEmpty) return const Center(child: Text('Entäk sargyt ýok'));
-          return ListView.builder(itemCount: snap.data!.docs.length,
-            itemBuilder: (_, i) {
-              final d = snap.data!.docs[i].data();
-              return Card(child: ListTile(leading: const Icon(Icons.local_taxi, color: brand),
-                title: Text('${d['pickupLabel'] ?? ''} → ${d['destination'] ?? ''}'),
-                subtitle: Text('${d['rideClass'] ?? ''} • ${d['status'] ?? ''}'),
-                trailing: Text('${d['fareTmt'] ?? 0} TMT')));
-            });
-        },
-      ));
-  }
-}
-
-
-class DriverPortalPage extends StatelessWidget {
-  const DriverPortalPage({super.key});
-
-  Future<void> _setOnline(bool value) async {
-    final user = auth.currentUser;
-    if (user == null) return;
-    await db.collection('drivers').doc(user.uid).update({'online': value});
-  }
-
-  Future<void> _accept(BuildContext context, String orderId) async {
-    final user = auth.currentUser;
-    if (user == null) return;
-    try {
-      final driver = await db.collection('drivers').doc(user.uid).get();
-      if (driver.data()?['approved'] != true) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Sürüji hasaby entek tassyklanmady')),
-        );
-        return;
-      }
-      await db.collection('orders').doc(orderId).update({
-        'driverId': user.uid,
-        'driverName': driver.data()?['name'] ?? 'Sürüji',
-        'status': 'accepted',
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Sargyt kabul edilmedi: $e')));
-    }
-  }
-
-  Future<void> _changeStatus(BuildContext context, String orderId, String status) async {
-    try {
-      await db.collection('orders').doc(orderId).update({
-        'status': status,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ýalňyşlyk: $e')));
-    }
-  }
+class RouteBanner extends StatelessWidget {
+  const RouteBanner({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final user = auth.currentUser;
-    if (user == null) {
-      return Scaffold(appBar: AppBar(title: const Text('Sürüji paneli')),
-        body: const Center(child: Text('Ilki hasaba giriň')));
-    }
-    return Scaffold(
-      appBar: AppBar(title: const Text('Sürüji paneli')),
-      body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-        stream: db.collection('drivers').doc(user.uid).snapshots(),
-        builder: (context, driverSnap) {
-          if (!driverSnap.hasData) return const Center(child: CircularProgressIndicator());
-          final driver = driverSnap.data?.data();
-          if (driver == null) return const Center(child: Text('Sürüji profili tapylmady'));
-          if (driver['approved'] != true) {
-            return const Center(child: Padding(padding: EdgeInsets.all(24),
-              child: Text('Sürüji hasabyňyz barlagda. Tassyklanylandan soň sargytlary kabul edip bilersiňiz.',
-                textAlign: TextAlign.center, style: TextStyle(fontSize: 17))));
-          }
-          return Column(children: [
-            Card(margin: const EdgeInsets.all(12), child: SwitchListTile(
-              value: driver['online'] == true,
-              onChanged: _setOnline,
-              title: const Text('Işe taýýar / Onlaýn'),
-              subtitle: Text(driver['online'] == true ? 'Täze sargytlary görýärsiňiz' : 'Siz häzir oflaýn'),
-              secondary: const Icon(Icons.toggle_on, color: brand),
-            )),
-            Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: db.collection('orders').where('status', isEqualTo: 'searching').snapshots(),
-              builder: (context, ordersSnap) {
-                if (ordersSnap.hasError) return Center(child: Text('Ýalňyşlyk: ${ordersSnap.error}'));
-                if (!ordersSnap.hasData) return const Center(child: CircularProgressIndicator());
-                final orders = ordersSnap.data!.docs;
-                if (driver['online'] != true) return const Center(child: Text('Sargyt almak üçin onlaýn boluň'));
-                if (orders.isEmpty) return const Center(child: Text('Häzir täze sargyt ýok'));
-                return ListView.builder(itemCount: orders.length, itemBuilder: (_, i) {
-                  final order = orders[i];
-                  final d = order.data();
-                  return Card(margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    child: Padding(padding: const EdgeInsets.all(14), child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('${d['pickupLabel'] ?? ''} → ${d['destination'] ?? ''}',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                        const SizedBox(height: 8),
-                        Text('${d['rideClass'] ?? ''} • ${d['fareTmt'] ?? 0} TMT'),
-                        Text(d['privateRide'] == true ? 'Diňe bir ýolagçy' : 'Paýlaşylýan syýahat'),
-                        const SizedBox(height: 10),
-                        SizedBox(width: double.infinity, child: FilledButton(
-                          onPressed: () => _accept(context, order.id),
-                          child: const Text('Sargydy kabul etmek'))),
-                      ])));
-                });
-              },
-            )),
-            StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: db.collection('orders').where('driverId', isEqualTo: user.uid).snapshots(),
-              builder: (context, activeSnap) {
-                if (!activeSnap.hasData || activeSnap.data!.docs.isEmpty) return const SizedBox.shrink();
-                final activeDocs = activeSnap.data!.docs.where((x) =>
-                  ['accepted', 'arrived', 'started'].contains(x.data()['status'])).toList();
-                if (activeDocs.isEmpty) return const SizedBox.shrink();
-                final doc = activeDocs.first;
-                final d = doc.data();
-                final status = d['status'];
-                final next = status == 'accepted' ? 'arrived' : status == 'arrived' ? 'started' : 'completed';
-                final label = status == 'accepted' ? 'Ýolagçynyň ýanyna geldim' :
-                  status == 'arrived' ? 'Syýahaty başlat' : 'Syýahaty tamamla';
-                return Card(margin: const EdgeInsets.all(12), child: ListTile(
-                  title: Text('${d['destination'] ?? 'Sargyt'}'),
-                  subtitle: Text('Ýagdaý: $status'),
-                  trailing: FilledButton(onPressed: () => _changeStatus(context, doc.id, next), child: Text(label)),
-                ));
-              },
+    return Container(
+      height: 190,
+      width: double.infinity,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(25),
+        gradient: const LinearGradient(
+          colors: [
+            Color(0xFF087D50),
+            Color(0xFF16B879),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Stack(
+        children: [
+          const Positioned(
+            right: -10,
+            bottom: -20,
+            child: Icon(
+              Icons.location_city,
+              size: 180,
+              color: Colors.white12,
             ),
-          ]);
+          ),
+          Padding(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'DZ TAXI',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 29,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Daşoguz boýunça syýahatyňyzy başlaň',
+                  style: TextStyle(color: Colors.white),
+                ),
+                const Spacer(),
+                Row(
+                  children: const [
+                    Icon(Icons.location_on, color: Colors.white),
+                    SizedBox(width: 6),
+                    Text(
+                      'Daşoguz, Türkmenistan',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================
+// PASSENGER PAGE
+// ============================================================
+
+class PassengerPage extends StatelessWidget {
+  final User user;
+
+  const PassengerPage({super.key, required this.user});
+
+  @override
+  Widget build(BuildContext context) {
+    final name = user.displayName?.isNotEmpty == true
+        ? user.displayName!
+        : 'Müşderi';
+
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Salam!',
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                    Text(
+                      name,
+                      style: const TextStyle(
+                        fontSize: 23,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              CircleAvatar(
+                radius: 25,
+                backgroundImage: user.photoURL != null
+                    ? NetworkImage(user.photoURL!)
+                    : null,
+                child: user.photoURL == null
+                    ? const Icon(Icons.person)
+                    : null,
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          const RouteBanner(),
+          const SizedBox(height: 24),
+          const Text(
+            'Nirä gitmek isleýärsiňiz?',
+            style: TextStyle(
+              fontSize: 21,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 15),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardColor,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              children: const [
+                Row(
+                  children: [
+                    Icon(Icons.my_location, color: Colors.green),
+                    SizedBox(width: 12),
+                    Text('Ugramaly ýer'),
+                  ],
+                ),
+                Divider(height: 28),
+                Row(
+                  children: [
+                    Icon(Icons.location_on, color: Colors.red),
+                    SizedBox(width: 12),
+                    Text('Barmaly ýer'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          SizedBox(
+            height: 55,
+            child: FilledButton.icon(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => RideRequestPage(user: user),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.local_taxi),
+              label: const Text('Taksi sargyt etmek'),
+            ),
+          ),
+          const SizedBox(height: 25),
+          const Text(
+            'Hyzmat görnüşleri',
+            style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 12),
+          const ServiceCard(
+            icon: Icons.directions_car,
+            title: 'Economy',
+            subtitle: 'Gündelik amatly syýahat',
+          ),
+          const ServiceCard(
+            icon: Icons.airline_seat_recline_extra,
+            title: 'Comfort',
+            subtitle: 'Has rahat awtoulag',
+          ),
+          const ServiceCard(
+            icon: Icons.directions_car_filled,
+            title: 'Business',
+            subtitle: 'Ýokary derejeli hyzmat',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================
+// SERVICE CARD
+// ============================================================
+
+class ServiceCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  const ServiceCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      elevation: 0,
+      child: ListTile(
+        leading: CircleAvatar(
+          child: Icon(icon),
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        subtitle: Text(subtitle),
+      ),
+    );
+  }
+}
+
+// ============================================================
+// RIDE REQUEST PAGE
+// ============================================================
+
+class RideRequestPage extends StatefulWidget {
+  final User user;
+
+  const RideRequestPage({super.key, required this.user});
+
+  @override
+  State<RideRequestPage> createState() => _RideRequestPageState();
+}
+
+class _RideRequestPageState extends State<RideRequestPage> {
+  final fromController = TextEditingController();
+  final toController = TextEditingController();
+  final noteController = TextEditingController();
+
+  String rideType = 'Economy';
+  bool privateRide = true;
+  bool sending = false;
+
+  final List<String> places = [
+    'Daşoguz şäher merkezi',
+    'Aeroport',
+    'Wokzal',
+    'Bazar',
+    'Garaşsyzlyk köçesi',
+    'Türkmenbaşy köçesi',
+    'Awtoulag duralgasy',
+  ];
+
+  double get estimatedPrice {
+    if (rideType == 'Comfort') return 35;
+    if (rideType == 'Business') return 55;
+    return 20;
+  }
+
+  @override
+  void dispose() {
+    fromController.dispose();
+    toController.dispose();
+    noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> createOrder() async {
+    if (fromController.text.trim().isEmpty ||
+        toController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Ugramaly we barmaly ýerleri giriziň'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => sending = true);
+
+    try {
+      await FirebaseFirestore.instance.collection('orders').add({
+        'passengerId': widget.user.uid,
+        'passengerName': widget.user.displayName ?? 'Müşderi',
+        'from': fromController.text.trim(),
+        'to': toController.text.trim(),
+        'note': noteController.text.trim(),
+        'rideType': rideType,
+        'privateRide': privateRide,
+        'estimatedPrice': estimatedPrice,
+        'currency': 'TMT',
+        'status': 'searching',
+        'driverId': null,
+        'paymentMethod': 'direct',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      if (!mounted) return;
+
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          icon: const Icon(
+            Icons.check_circle,
+            color: Colors.green,
+            size: 55,
+          ),
+          title: const Text('Sargyt kabul edildi'),
+          content: const Text(
+            'Sargydyňyz ulgamda döredildi. '
+            'Sürüjiniň tassyklamagyna garaşyň.',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                Navigator.pop(context);
+              },
+              child: const Text('Bolýar'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Sargyt döredilmedi: $e')),
+      );
+    }
+
+    if (mounted) setState(() => sending = false);
+  }
+
+  Widget placeField(
+    String label,
+    TextEditingController controller,
+    IconData icon,
+  ) {
+    return TextField(
+      controller: controller,
+      decoration: InputDecoration(
+        labelText: label,
+        prefixIcon: Icon(icon),
+        border: const OutlineInputBorder(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Taksi sargyt etmek')),
+      body: ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          const RouteBanner(),
+          const SizedBox(height: 22),
+          placeField(
+            'Ugramaly ýer',
+            fromController,
+            Icons.my_location,
+          ),
+          const SizedBox(height: 14),
+          placeField(
+            'Barmaly ýer',
+            toController,
+            Icons.location_on,
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Ýer saýlamak üçin mysallar:',
+            style: TextStyle(color: Colors.grey),
+          ),
+          Wrap(
+            spacing: 7,
+            children: places.map((place) {
+              return ActionChip(
+                label: Text(place),
+                onPressed: () {
+                  if (fromController.text.isEmpty) {
+                    fromController.text = place;
+                  } else {
+                    toController.text = place;
+                  }
+                  setState(() {});
+                },
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 22),
+          const Text(
+            'Awtoulag görnüşi',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
+          const SizedBox(height: 10),
+          ...['Economy', 'Comfort', 'Business'].map((type) {
+            return RadioListTile<String>(
+              value: type,
+              groupValue: rideType,
+              title: Text(type),
+              secondary: Icon(
+                type == 'Economy'
+                    ? Icons.directions_car
+                    : type == 'Comfort'
+                        ? Icons.airline_seat_recline_extra
+                        : Icons.directions_car_filled,
+              ),
+              onChanged: (value) {
+                if (value != null) setState(() => rideType = value);
+              },
+            );
+          }),
+          SwitchListTile(
+            value: privateRide,
+            onChanged: (value) {
+              setState(() => privateRide = value);
+            },
+            title: const Text('Şahsy syýahat'),
+            subtitle: const Text(
+              'Awtoulagda başga ýolagçy bolmaz',
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: noteController,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Goşmaça bellik (islege görä)',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Takmynan başlangyç baha'),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${estimatedPrice.toStringAsFixed(0)} TMT',
+                    style: const TextStyle(
+                      fontSize: 27,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF13A66B),
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  const Text(
+                    'Soňky töleg müşderi bilen sürüjiniň arasynda '
+                    'göni ylalaşylýar.',
+                    style: TextStyle(color: Colors.grey),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          SizedBox(
+            height: 55,
+            child: FilledButton(
+              onPressed: sending ? null : createOrder,
+              child: sending
+                  ? const CircularProgressIndicator()
+                  : const Text('Sargydy tassyklamak'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================
+// RIDE HISTORY
+// ============================================================
+
+class RideHistoryPage extends StatelessWidget {
+  final User user;
+
+  const RideHistoryPage({super.key, required this.user});
+
+  @override
+  Widget build(BuildContext context) {
+    final query = FirebaseFirestore.instance
+        .collection('orders')
+        .where('passengerId', isEqualTo: user.uid);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Sargytlarym')),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: query.snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return const Center(
+              child: Text('Maglumatlary alyp bolmady'),
+            );
+          }
+
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          final orders = snapshot.data!.docs;
+
+          if (orders.isEmpty) {
+            return const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.history, size: 65, color: Colors.grey),
+                  SizedBox(height: 15),
+                  Text('Sargyt taryhy entek boş'),
+                ],
+              ),
+            );
+          }
+
+          return ListView.builder(
+            padding: const EdgeInsets.all(15),
+            itemCount: orders.length,
+            itemBuilder: (context, index) {
+              final data = orders[index].data();
+
+              return Card(
+                child: ListTile(
+                  leading: const CircleAvatar(
+                    child: Icon(Icons.local_taxi),
+                  ),
+                  title: Text(
+                    '${data['from'] ?? ''} → ${data['to'] ?? ''}',
+                    maxLines: 2,
+                  ),
+                  subtitle: Text(
+                    '${data['rideType'] ?? 'Economy'} • '
+                    '${data['status'] ?? 'searching'}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    showDialog(
+                      context: context,
+                      builder: (_) => AlertDialog(
+                        title: const Text('Sargyt maglumatlary'),
+                        content: Text(
+                          'Ugramaly ýer: ${data['from']}\n'
+                          'Barmaly ýer: ${data['to']}\n'
+                          'Awtoulag: ${data['rideType']}\n'
+                          'Baha: ${data['estimatedPrice']} TMT\n'
+                          'Ýagdaýy: ${data['status']}',
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
+          );
         },
       ),
     );
   }
 }
+
+// ============================================================
+// SETTINGS PAGE
+// ============================================================
 
 class SettingsPage extends StatelessWidget {
-  final ValueChanged<ThemeMode> onThemeChanged;
-  final ThemeMode themeMode;
-  const SettingsPage({super.key, required this.onThemeChanged, required this.themeMode});
+  final User user;
+  final bool darkMode;
+  final Function(bool) onThemeChanged;
+
+  const SettingsPage({
+    super.key,
+    required this.user,
+    required this.darkMode,
+    required this.onThemeChanged,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final user = auth.currentUser;
-    return Scaffold(appBar: AppBar(title: const Text('Sozlamalar')),
-      body: ListView(padding: const EdgeInsets.all(12), children: [
-        Card(child: ListTile(
-          leading: CircleAvatar(backgroundImage: user?.photoURL != null ? NetworkImage(user!.photoURL!) : null,
-            child: user?.photoURL == null ? const Icon(Icons.person) : null),
-          title: Text(user?.displayName ?? 'Profil / Hasaba girmek'),
-          subtitle: Text(user?.email ?? user?.phoneNumber ?? 'Google ýa-da telefon arkaly giriş'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfilePage())),
-        )),
-        const Padding(padding: EdgeInsets.fromLTRB(8, 18, 8, 6),
-          child: Text('UMUMY', style: TextStyle(color: brand, fontWeight: FontWeight.bold))),
-        Card(child: SwitchListTile(
-          secondary: const Icon(Icons.dark_mode_outlined),
-          title: const Text('Gijeki görnüş'),
-          value: themeMode == ThemeMode.dark,
-          onChanged: (v) => onThemeChanged(v ? ThemeMode.dark : ThemeMode.light),
-        )),
-        Card(child: ListTile(leading: const Icon(Icons.history), title: const Text('Sargytlar taryhy'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HistoryPage())))),
-        const Padding(padding: EdgeInsets.fromLTRB(8, 18, 8, 6),
-          child: Text('SÜRÜJI BÖLÜMI', style: TextStyle(color: brand, fontWeight: FontWeight.bold))),
-        Card(child: ListTile(leading: const Icon(Icons.dashboard_outlined, color: brand),
-          title: const Text('Sürüji paneli'),
-          subtitle: const Text('Diňe tassyklanan sürüjiler üçin'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DriverPortalPage())))),
-        Card(child: ListTile(leading: const Icon(Icons.drive_eta, color: brand),
-          title: const Text('Sürüji hökmünde goşulmak'),
-          subtitle: const Text('Awtoulag we şahsy maglumatlary ibermek'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DriverRegistrationPage())))),
-        const Padding(padding: EdgeInsets.fromLTRB(8, 18, 8, 6),
-          child: Text('KÖMEK WE HOWPSUZLYK', style: TextStyle(color: brand, fontWeight: FontWeight.bold))),
-        Card(child: ListTile(leading: const Icon(Icons.support_agent), title: const Text('Biz bilen habarlaşyň'),
-          subtitle: const Text('Kömek we teklipler'), onTap: () => _dialog(context, 'Kömek merkezi',
-            'Soraglaryňyz we teklipleriňiz üçin DZ TAXI goldaw toparyna ýüz tutuň.'))),
-        Card(child: ListTile(leading: const Icon(Icons.privacy_tip_outlined), title: const Text('Gizlinlik we howpsuzlyk'),
-          onTap: () => _dialog(context, 'Gizlinlik',
-            'Telefon belgileri beýleki ulanyjylara görkezilmeýär. Hasap maglumatlary Firebase Authentication arkaly dolandyrylýar.'))),
-        Card(child: ListTile(leading: const Icon(Icons.info_outline), title: const Text('Programma barada'),
-          subtitle: const Text('DZ TAXI • Synag wersiýasy'))),
-        if (user != null) Card(child: ListTile(
-          leading: const Icon(Icons.logout, color: Colors.red),
-          title: const Text('Hasapdan çykmak'),
-          onTap: () async {
-            await GoogleSignIn.instance.signOut();
-            await auth.signOut();
-            if (context.mounted) Navigator.pop(context);
-          },
-        )),
-      ]),
+    return Scaffold(
+      appBar: AppBar(title: const Text('Sazlamalar')),
+      body: ListView(
+        padding: const EdgeInsets.all(15),
+        children: [
+          Card(
+            child: ListTile(
+              leading: CircleAvatar(
+                radius: 27,
+                backgroundImage: user.photoURL != null
+                    ? NetworkImage(user.photoURL!)
+                    : null,
+                child: user.photoURL == null
+                    ? const Icon(Icons.person)
+                    : null,
+              ),
+              title: Text(user.displayName ?? 'Ulanyjy'),
+              subtitle: Text(user.email ?? 'E-poçta ýok'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ProfilePage(user: user),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 15),
+          const SettingsSection(title: 'Hasap'),
+          SettingsTile(
+            icon: Icons.person_outline,
+            title: 'Profilim',
+            subtitle: 'Şahsy maglumatlar',
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ProfilePage(user: user),
+                ),
+              );
+            },
+          ),
+          SettingsTile(
+            icon: Icons.drive_eta,
+            title: 'Sürüji bolmak',
+            subtitle: 'Sürüji hökmünde hasaba durmak',
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => DriverRegistrationPage(user: user),
+                ),
+              );
+            },
+          ),
+          const SettingsSection(title: 'Programma'),
+          SwitchListTile(
+            secondary: const Icon(Icons.dark_mode_outlined),
+            title: const Text('Garaňky tema'),
+            value: darkMode,
+            onChanged: onThemeChanged,
+          ),
+          SettingsTile(
+            icon: Icons.language,
+            title: 'Dil',
+            subtitle: 'Türkmençe',
+            onTap: () {
+              showDialog(
+                context: context,
+                builder: (_) => AlertDialog(
+                  title: const Text('Dil saýlaň'),
+                  content: const Text(
+                    'Häzirki görnüş: Türkmençe.\n'
+                    'Rus we iňlis dilleri indiki tapgyrda goşular.',
+                  ),
+                ),
+              );
+            },
+          ),
+          const SettingsSection(title: 'Kömek'),
+          SettingsTile(
+            icon: Icons.support_agent,
+            title: 'Biz bilen habarlaşyň',
+            subtitle: 'Kömek we goldaw',
+            onTap: () {
+              showDialog(
+                context: context,
+                builder: (_) => const AlertDialog(
+                  title: Text('DZ TAXI goldawy'),
+                  content: Text(
+                    'Goldaw hyzmaty taýýarlanylýar.',
+                  ),
+                ),
+              );
+            },
+          ),
+          SettingsTile(
+            icon: Icons.privacy_tip_outlined,
+            title: 'Gizlinlik',
+            subtitle: 'Maglumatlaryň goragy',
+            onTap: () {
+              showDialog(
+                context: context,
+                builder: (_) => const AlertDialog(
+                  title: Text('Gizlinlik'),
+                  content: Text(
+                    'Ulanyjy maglumatlary diňe hyzmaty '
+                    'üýtgetmek we sargytlary dolandyrmak üçin ulanylýar.',
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 20),
+          SizedBox(
+            height: 52,
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                await AuthService.signOut();
+              },
+              icon: const Icon(Icons.logout),
+              label: const Text('Ulgamdan çykmak'),
+            ),
+          ),
+          const SizedBox(height: 20),
+          const Center(
+            child: Text(
+              'DZ TAXI • Version 1.0.0',
+              style: TextStyle(color: Colors.grey),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================
+// SETTINGS SECTION
+// ============================================================
+
+class SettingsSection extends StatelessWidget {
+  final String title;
+
+  const SettingsSection({super.key, required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(
+        top: 18,
+        bottom: 8,
+        left: 8,
+      ),
+      child: Text(
+        title,
+        style: const TextStyle(
+          fontWeight: FontWeight.bold,
+          color: Color(0xFF13A66B),
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================
+// SETTINGS TILE
+// ============================================================
+
+class SettingsTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const SettingsTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: onTap,
+    );
+  }
+}
+
+// ============================================================
+// PROFILE PAGE
+// ============================================================
+
+class ProfilePage extends StatelessWidget {
+  final User user;
+
+  const ProfilePage({super.key, required this.user});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Profilim')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          CircleAvatar(
+            radius: 48,
+            backgroundImage:
+                user.photoURL != null ? NetworkImage(user.photoURL!) : null,
+            child: user.photoURL == null
+                ? const Icon(Icons.person, size: 48)
+                : null,
+          ),
+          const SizedBox(height: 20),
+          Center(
+            child: Text(
+              user.displayName ?? 'Ulanyjy',
+              style: const TextStyle(
+                fontSize: 23,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          const SizedBox(height: 25),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.person),
+                  title: const Text('Ady'),
+                  subtitle: Text(user.displayName ?? 'Görkezilmedik'),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.email),
+                  title: const Text('E-poçta'),
+                  subtitle: Text(user.email ?? 'Ýok'),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.verified_user),
+                  title: const Text('Hasap ID'),
+                  subtitle: SelectableText(user.uid),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================
+// DRIVER REGISTRATION
+// ============================================================
+
+class DriverRegistrationPage extends StatefulWidget {
+  final User user;
+
+  const DriverRegistrationPage({
+    super.key,
+    required this.user,
+  });
+
+  @override
+  State<DriverRegistrationPage> createState() =>
+      _DriverRegistrationPageState();
+}
+
+class _DriverRegistrationPageState
+    extends State<DriverRegistrationPage> {
+  final nameController = TextEditingController();
+  final phoneController = TextEditingController();
+  final carController = TextEditingController();
+  final plateController = TextEditingController();
+  final licenseController = TextEditingController();
+
+  bool loading = false;
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    phoneController.dispose();
+    carController.dispose();
+    plateController.dispose();
+    licenseController.dispose();
+    super.dispose();
+  }
+
+  Future<void> submit() async {
+    if (nameController.text.trim().isEmpty ||
+        phoneController.text.trim().isEmpty ||
+        carController.text.trim().isEmpty ||
+        plateController.text.trim().isEmpty ||
+        licenseController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Ähli maglumatlary dolduryň'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => loading = true);
+
+    try {
+      await FirebaseFirestore.instance
+          .collection('driverApplications')
+          .doc(widget.user.uid)
+          .set({
+        'uid': widget.user.uid,
+        'name': nameController.text.trim(),
+        'phone': phoneController.text.trim(),
+        'car': carController.text.trim(),
+        'plate': plateController.text.trim(),
+        'license': licenseController.text.trim(),
+        'status': 'pending',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      if (!mounted) return;
+
+      showDialog(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          icon: const Icon(
+            Icons.check_circle,
+            color: Colors.green,
+            size: 50,
+          ),
+          title: const Text('Arza ugradyldy'),
+          content: const Text(
+            'Sürüji bolmak üçin arzaňyz kabul edildi. '
+            'Administrator tarapyndan barlanar.',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                Navigator.pop(context);
+              },
+              child: const Text('Bolýar'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Arza ugradylmady: $e')),
+      );
+    }
+
+    if (mounted) setState(() => loading = false);
+  }
+
+  Widget field(
+    String label,
+    TextEditingController controller,
+    IconData icon,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 15),
+      child: TextField(
+        controller: controller,
+        decoration: InputDecoration(
+          labelText: label,
+          prefixIcon: Icon(icon),
+          border: const OutlineInputBorder(),
+        ),
+      ),
     );
   }
 
-  void _dialog(BuildContext context, String title, String body) {
-    showDialog(context: context, builder: (_) => AlertDialog(title: Text(title),
-      content: Text(body), actions: [TextButton(onPressed: () => Navigator.pop(context),
-        child: const Text('Ýap'))]));
-  }
-}
-
-class ProfilePage extends StatelessWidget {
-  const ProfilePage({super.key});
   @override
   Widget build(BuildContext context) {
-    final user = auth.currentUser;
-    if (user == null) return Scaffold(appBar: AppBar(title: const Text('Profil')),
-      body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
-        mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.person_outline, size: 72, color: brand),
-          const Text('Hasabyňyz ýok', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 12),
-          const Text('Google hasaby ýa-da telefon belgisi bilen hasaba giriň.'),
-          const SizedBox(height: 18),
-          FilledButton(onPressed: () => Navigator.push(context,
-            MaterialPageRoute(builder: (_) => const AuthPage())),
-            child: const Text('Hasaba girmek / Agza bolmak')),
+    return Scaffold(
+      appBar: AppBar(title: const Text('Sürüji hasaby')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Icon(
+            Icons.directions_car,
+            size: 65,
+            color: Color(0xFF13A66B),
+          ),
+          const SizedBox(height: 15),
+          const Text(
+            'DZ TAXI sürüjisi boluň',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Maglumatlaryňyzy giriziň. Arzaňyz tassyklanmaga iberiler.',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 25),
+          field('Doly adyňyz', nameController, Icons.person),
+          field('Telefon belgiňiz', phoneController, Icons.phone),
+          field('Awtoulagyň görnüşi', carController, Icons.directions_car),
+          field('Awtoulag belgisi', plateController, Icons.numbers),
+          field('Sürüjilik şahadatnamasy', licenseController, Icons.badge),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 55,
+            child: FilledButton(
+              onPressed: loading ? null : submit,
+              child: loading
+                  ? const CircularProgressIndicator()
+                  : const Text('Arza ibermek'),
+            ),
+          ),
         ],
-      ))));
-    return Scaffold(appBar: AppBar(title: const Text('Meniň profilim')),
-      body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-        stream: db.collection('users').doc(user.uid).snapshots(),
-        builder: (context, snap) {
-          final data = snap.data?.data() ?? {};
-          return ListView(padding: const EdgeInsets.all(22), children: [
-            CircleAvatar(radius: 48, backgroundImage: user.photoURL != null ? NetworkImage(user.photoURL!) : null,
-              child: user.photoURL == null ? const Icon(Icons.person, size: 48) : null),
-            const SizedBox(height: 16),
-            Center(child: Text(user.displayName ?? data['name'] ?? 'Ulanyjy',
-              style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold))),
-            const SizedBox(height: 20),
-            _profileInfo(Icons.email_outlined, 'Email', user.email ?? 'Goşulmady'),
-            _profileInfo(Icons.phone, 'Telefon', user.phoneNumber ?? 'Goşulmady'),
-            _profileInfo(Icons.verified_user_outlined, 'Hasap ID', user.uid),
-            const SizedBox(height: 12),
-            const Text('Google ýa-da telefon arkaly girilen hasap maglumatlary Firebase bilen sinhronlanýar.',
-              textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)),
-          ]);
-        },
-      ));
+      ),
+    );
   }
-
-  Widget _profileInfo(IconData icon, String title, String value) =>
-    Card(child: ListTile(leading: Icon(icon, color: brand), title: Text(title), subtitle: Text(value)));
 }
-
-class DriverRegistrationPage extends StatefulWidget {
-  const DriverRegistrationPage({super.key});
-  @override
-  State<DriverRegistrationPage> createState() => _DriverRegistrationPageState();
-}
-
-class _DriverRegistrationPageState extends State<DriverRegistrationPage> {
-  final name = TextEditingController();
-  final car = TextEditingController();
-  final color = TextEditingController();
-  final plate = TextEditingController();
-  final license = TextEditingController();
-  RideClass vehicleClass = RideClass.economy;
-  final ImagePicker picker = ImagePicker();
-  XFile? selectedCarPhoto;
-  bool busy = false;
-
-  Future<void> chooseCarPhoto() async {
-    final image = await picker.pickImage(source: ImageSource.gallery, imageQuality: 82, maxWidth: 1400);
-    if (image != null && mounted) setState(() => selectedCarPhoto = image);
-  }
-
-  @override
-  void dispose() { name.dispose(); car.dispose(); color.dispose(); plate.dispose(); license.dispose(); super.dispose(); }
-
-  Future<void> submit() async {
-    final user = auth.currentUser;
-    if (user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ilki profiliňize giriň')));
-      return;
-    }
-    if ([name, car, color, plate, license].any((c) => c.text.trim().isEmpty) || selectedCarPhoto == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ähli meýdanlary dolduryň')));
-      return;
-    }
-    setState(() => busy = true);
-    try {
-      final photoRef = FirebaseStorage.instance.ref().child('driver_cars/${user.uid}/car_${DateTime.now().millisecondsSinceEpoch}.jpg');
-      await photoRef.putFile(File(selectedCarPhoto!.path));
-      final carPhotoUrl = await photoRef.getDownloadURL();
-      await db.collection('drivers').doc(user.uid).set({
-        'uid': user.uid, 'name': name.text.trim(), 'car': car.text.trim(),
-        'carPhotoUrl': carPhotoUrl,
-        'carColor': color.text.trim(), 'plate': plate.text.trim(),
-        'licenseInfo': license.text.trim(), 'vehicleClass': vehicleClass.title,
-        'photoUrl': user.photoURL ?? '', 'phone': user.phoneNumber ?? '',
-        'approved': false, 'online': false, 'rating': 5.0,
-        'createdAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-      if (!mounted) return;
-      showDialog(context: context, builder: (_) => AlertDialog(
-        title: const Text('Maglumatlar iberildi'),
-        content: const Text('Sürüji hasabyňyz barlag üçin iberildi. Tassyklanylandan soň sürüji paneli açylar.'),
-        actions: [TextButton(onPressed: () { Navigator.pop(context); Navigator.pop(context); },
-          child: const Text('Bolýar'))],
-      ));
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ýalňyşlyk: $e')));
-    }
-    if (mounted) setState(() => busy = false);
-  }
-
-  Widget input(TextEditingController c, String label, IconData icon) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: TextField(controller: c, decoration: InputDecoration(
-      labelText: label, prefixIcon: Icon(icon), border: const OutlineInputBorder())),
-  );
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Sürüji hasaba alyş')),
-    body: ListView(padding: const EdgeInsets.all(18), children: [
-      const Icon(Icons.directions_car_filled, color: brand, size: 54),
-      const Text('Sürüji hökmünde goşulyň', textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 18),
-      input(name, 'Ady we familiýasy', Icons.person),
-      input(car, 'Awtoulag markasy we modeli', Icons.directions_car),
-      input(color, 'Awtoulagyň reňki', Icons.palette),
-      input(plate, 'Döwlet belgisi', Icons.confirmation_number),
-      input(license, 'Sürüjilik şahadatnamasy', Icons.badge),
-      Card(child: ListTile(
-        leading: selectedCarPhoto == null ? const Icon(Icons.add_a_photo, color: brand) : ClipRRect(
-          borderRadius: BorderRadius.circular(8), child: Image.file(File(selectedCarPhoto!.path), width: 54, height: 54, fit: BoxFit.cover)),
-        title: Text(selectedCarPhoto == null ? 'Awtoulagyň suratyny saýlaň' : 'Awtoulag suraty saýlandy'),
-        subtitle: const Text('Galereýadan awtoulag suratyny ýükläň'),
-        trailing: const Icon(Icons.chevron_right), onTap: busy ? null : chooseCarPhoto,
-      )),
-      DropdownButtonFormField<RideClass>(value: vehicleClass,
-        decoration: const InputDecoration(labelText: 'Awtoulag derejesi', border: OutlineInputBorder()),
-        items: RideClass.values.map((v) => DropdownMenuItem(value: v, child: Text(v.title))).toList(),
-        onChanged: (v) => setState(() => vehicleClass = v!)),
-      const SizedBox(height: 18),
-      SizedBox(height: 52, child: FilledButton(
-        onPressed: busy ? null : submit,
-        child: busy ? const CircularProgressIndicator(color: Colors.white) : const Text('Maglumatlary ibermek'))),
-      const SizedBox(height: 12),
-      const Text('Awtoulag suraty hökmany. Sürüji hasaby admin tarapyndan tassyklanandan soň işjeňleşdirilýär.',
-        textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)),
-    ]),
-  );
-}
-
