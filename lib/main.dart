@@ -15,6 +15,41 @@ final ValueNotifier<ThemeMode> appTheme =
     ValueNotifier(ThemeMode.light);
 
 final List<String> tripHistory = [];
+bool passengerLoggedIn = false;
+bool driverRegistered = false;
+
+void openDriverListAfterLogin(
+  BuildContext context, {
+  required String destination,
+  required String type,
+  required int fare,
+  required bool privateRide,
+}) {
+  void continueRequest() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => DriverListPage(
+          destination: destination,
+          type: type,
+          fare: fare,
+          privateRide: privateRide,
+        ),
+      ),
+    );
+  }
+
+  if (passengerLoggedIn) {
+    continueRequest();
+  } else {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LoginPage(onSuccess: continueRequest),
+      ),
+    );
+  }
+}
 
 class DzTaxiApp extends StatelessWidget {
   const DzTaxiApp({super.key});
@@ -41,17 +76,34 @@ class DzTaxiApp extends StatelessWidget {
               brightness: Brightness.dark,
             ),
           ),
-          home: const WelcomePage(),
+          home: const SplashPage(),
         );
       },
     );
   }
 }
 
-// WELCOME
+// SPLASH: 3.5 sekuntdan soÅˆ Ã½olagÃ§y sahypasy aÃ§ylÃ½ar
 
-class WelcomePage extends StatelessWidget {
-  const WelcomePage({super.key});
+class SplashPage extends StatefulWidget {
+  const SplashPage({super.key});
+
+  @override
+  State<SplashPage> createState() => _SplashPageState();
+}
+
+class _SplashPageState extends State<SplashPage> {
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 3500), () {
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const PassengerHome()),
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -66,17 +118,14 @@ class WelcomePage extends StatelessWidget {
                 Container(color: const Color(0xFF315D47)),
           ),
           Container(color: Colors.black.withOpacity(0.48)),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(25),
+          const SafeArea(
+            child: Center(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Spacer(),
-                  const Icon(Icons.local_taxi,
-                      color: Colors.white, size: 70),
-                  const SizedBox(height: 12),
-                  const Text(
+                  Icon(Icons.local_taxi, color: Colors.white, size: 76),
+                  SizedBox(height: 14),
+                  Text(
                     'DZ TAXI',
                     style: TextStyle(
                       color: Colors.white,
@@ -85,22 +134,19 @@ class WelcomePage extends StatelessWidget {
                       letterSpacing: 3,
                     ),
                   ),
-                  const Text(
-                    'Bahany siz teklip ediň,\nrahatyny biz görkezeli.',
-                    style: TextStyle(color: Colors.white, fontSize: 19),
+                  SizedBox(height: 12),
+                  Text(
+                    'Bahany siz teklip ediÅˆ,\nrahatyny biz gÃ¶rkezeli.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white, fontSize: 18),
                   ),
-                  const Spacer(),
+                  SizedBox(height: 35),
                   SizedBox(
-                    width: double.infinity,
-                    height: 55,
-                    child: FilledButton(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const RolePage(),
-                        ),
-                      ),
-                      child: const Text('Başlamak'),
+                    width: 25,
+                    height: 25,
+                    child: CircularProgressIndicator(
+                      color: Colors.white,
+                      strokeWidth: 2.5,
                     ),
                   ),
                 ],
@@ -108,85 +154,6 @@ class WelcomePage extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-// ROLE SELECTION
-
-class RolePage extends StatelessWidget {
-  const RolePage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('DZ TAXI')),
-      body: Padding(
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Text(
-              'Siz kim?',
-              style: TextStyle(fontSize: 27, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 25),
-            RoleCard(
-              icon: Icons.person,
-              title: 'Ýolagçy',
-              subtitle: 'Taksi sargyt etmek',
-              onTap: () => Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const PassengerHome(),
-                ),
-              ),
-            ),
-            const SizedBox(height: 15),
-            RoleCard(
-              icon: Icons.drive_eta,
-              title: 'Sürüji',
-              subtitle: 'Sargytlary kabul etmek',
-              onTap: () => Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const DriverHome(),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class RoleCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  const RoleCard({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: ListTile(
-        contentPadding: const EdgeInsets.all(20),
-        leading: Icon(icon, size: 40, color: green),
-        title: Text(title,
-            style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.arrow_forward_ios),
-        onTap: onTap,
       ),
     );
   }
@@ -210,15 +177,15 @@ class _PassengerHomeState extends State<PassengerHome> {
   LatLng currentLocation = city;
 
   final places = [
-    'Daşoguz şäher merkezi',
+    'DaÅŸoguz ÅŸÃ¤her merkezi',
     'Ak bazar',
-    'Baý bazar',
-    'Ruhýet köşgi',
-    'Daşoguz howa menzili',
-    'Demir ýol menzili',
-    'Gorogly köçesi',
-    'Köneürgenç',
-    'Şabat',
+    'BaÃ½ bazar',
+    'RuhÃ½et kÃ¶ÅŸgi',
+    'DaÅŸoguz howa menzili',
+    'Demir Ã½ol menzili',
+    'Gorogly kÃ¶Ã§esi',
+    'KÃ¶neÃ¼rgenÃ§',
+    'Åabat',
     'Akdepe',
   ];
 
@@ -252,7 +219,7 @@ class _PassengerHomeState extends State<PassengerHome> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Ýerleşýän ýeri anyklap bolmady'),
+            content: Text('ÃerleÅŸÃ½Ã¤n Ã½eri anyklap bolmady'),
           ),
         );
       }
@@ -270,17 +237,22 @@ class _PassengerHomeState extends State<PassengerHome> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      drawer: const AppDrawer(role: 'Ýolagçy'),
+      endDrawer: const AppDrawer(role: 'ÃolagÃ§y'),
       appBar: AppBar(
         title: const Text('DZ TAXI'),
+        automaticallyImplyLeading: false,
         actions: [
           IconButton(
             icon: const Icon(Icons.history),
             onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute(
-                builder: (_) => const HistoryPage(),
-              ),
+              MaterialPageRoute(builder: (_) => const HistoryPage()),
+            ),
+          ),
+          Builder(
+            builder: (context) => IconButton(
+              icon: const Icon(Icons.menu),
+              onPressed: () => Scaffold.of(context).openEndDrawer(),
             ),
           ),
         ],
@@ -329,7 +301,7 @@ class _PassengerHomeState extends State<PassengerHome> {
                             const Icon(Icons.my_location, color: green),
                             const SizedBox(width: 10),
                             const Expanded(
-                              child: Text('Häzirki ýerleşýän ýerim'),
+                              child: Text('HÃ¤zirki Ã½erleÅŸÃ½Ã¤n Ã½erim'),
                             ),
                             IconButton(
                               onPressed: locating ? null : locateMe,
@@ -375,7 +347,7 @@ class _PassengerHomeState extends State<PassengerHome> {
                                   Icons.location_on,
                                   color: Colors.red,
                                 ),
-                                hintText: 'Nirä gitmeli?',
+                                hintText: 'NirÃ¤ gitmeli?',
                               ),
                             );
                           },
@@ -393,9 +365,9 @@ class _PassengerHomeState extends State<PassengerHome> {
                       children: [
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: const Text('Diňe özüm üçin'),
+                          title: const Text('DiÅˆe Ã¶zÃ¼m Ã¼Ã§in'),
                           subtitle: const Text(
-                            'Başga ýolagçy bilen paýlaşma',
+                            'BaÅŸga Ã½olagÃ§y bilen paÃ½laÅŸma',
                           ),
                           value: privateRide,
                           activeColor: green,
@@ -410,7 +382,7 @@ class _PassengerHomeState extends State<PassengerHome> {
                               if (destination.text.trim().isEmpty) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
-                                    content: Text('Barmaly ýeriňizi saýlaň'),
+                                    content: Text('Barmaly Ã½eriÅˆizi saÃ½laÅˆ'),
                                   ),
                                 );
                                 return;
@@ -465,16 +437,16 @@ class _FarePageState extends State<FarePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Syýahaty sazlamak')),
+      appBar: AppBar(title: const Text('SyÃ½ahaty sazlamak')),
       body: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Barmaly ýeri: ${widget.destination}'),
+            Text('Barmaly Ã½eri: ${widget.destination}'),
             const SizedBox(height: 25),
             const Text(
-              'Awtoulag görnüşi',
+              'Awtoulag gÃ¶rnÃ¼ÅŸi',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 12),
@@ -491,7 +463,7 @@ class _FarePageState extends State<FarePage> {
             ),
             const SizedBox(height: 20),
             const Text(
-              'Bahany özüňiz teklip ediň',
+              'Bahany Ã¶zÃ¼Åˆiz teklip ediÅˆ',
               style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
             ),
             Row(
@@ -524,18 +496,14 @@ class _FarePageState extends State<FarePage> {
               width: double.infinity,
               height: 54,
               child: FilledButton(
-                onPressed: () => Navigator.push(
+                onPressed: () => openDriverListAfterLogin(
                   context,
-                  MaterialPageRoute(
-                    builder: (_) => DriverListPage(
-                      destination: widget.destination,
-                      type: type,
-                      fare: fare,
-                      privateRide: widget.privateRide,
-                    ),
-                  ),
+                  destination: widget.destination,
+                  type: type,
+                  fare: fare,
+                  privateRide: widget.privateRide,
                 ),
-                child: const Text('Sürüjileri gözlemek'),
+                child: const Text('Taksi Ã§agyr'),
               ),
             ),
           ],
@@ -588,15 +556,15 @@ class DriverListPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Sürüjiler')),
+      appBar: AppBar(title: const Text('SÃ¼rÃ¼jiler')),
       body: ListView(
         padding: const EdgeInsets.all(15),
         children: [
-          Text('Barmaly ýeri: $destination'),
+          Text('Barmaly Ã½eri: $destination'),
           Text('Awtoulag: $type'),
           Text('Teklip: $fare TMT'),
           Text(
-            privateRide ? 'Diňe özüňiz üçin' : 'Paýlaşmak mümkin',
+            privateRide ? 'DiÅˆe Ã¶zÃ¼Åˆiz Ã¼Ã§in' : 'PaÃ½laÅŸmak mÃ¼mkin',
           ),
           const SizedBox(height: 15),
           ...demoDrivers.map(
@@ -613,7 +581,7 @@ class DriverListPage extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 subtitle: Text(
-                  '${driver.car}\n${driver.plate} • ★ ${driver.rating}\n'
+                  '${driver.car}\n${driver.plate} â€¢ â˜… ${driver.rating}\n'
                   'Bahasy: ${driver.price}',
                 ),
                 isThreeLine: true,
@@ -654,7 +622,7 @@ class OfferPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Sürüji maglumaty')),
+      appBar: AppBar(title: const Text('SÃ¼rÃ¼ji maglumaty')),
       body: Padding(
         padding: const EdgeInsets.all(22),
         child: Column(
@@ -675,18 +643,18 @@ class OfferPage extends StatelessWidget {
             ),
             Text(driver.car, style: const TextStyle(fontSize: 18)),
             Text(driver.plate),
-            Text('★ ${driver.rating}'),
+            Text('â˜… ${driver.rating}'),
             const Divider(height: 35),
-            Text('Barmaly ýeri: $destination'),
-            Text('Siziň teklibiňiz: $fare TMT'),
+            Text('Barmaly Ã½eri: $destination'),
+            Text('SiziÅˆ teklibiÅˆiz: $fare TMT'),
             const SizedBox(height: 20),
             const Text(
-              'Sürüjiniň kabul etmegine garaşylýar.',
+              'SÃ¼rÃ¼jiniÅˆ kabul etmegine garaÅŸylÃ½ar.',
               textAlign: TextAlign.center,
             ),
             const Spacer(),
             const Text(
-              'Bu synag wersiýasy. Hakyky kabul ediş üçin serwer gerek.',
+              'Bu synag wersiÃ½asy. Hakyky kabul ediÅŸ Ã¼Ã§in serwer gerek.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.grey),
             ),
@@ -696,7 +664,7 @@ class OfferPage extends StatelessWidget {
               height: 52,
               child: FilledButton(
                 onPressed: () {
-                  tripHistory.add('$destination • $fare TMT');
+                  tripHistory.add('$destination â€¢ $fare TMT');
                   Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -704,7 +672,7 @@ class OfferPage extends StatelessWidget {
                     ),
                   );
                 },
-                child: const Text('Synag: sürüji kabul etdi'),
+                child: const Text('Synag: sÃ¼rÃ¼ji kabul etdi'),
               ),
             ),
           ],
@@ -714,7 +682,7 @@ class OfferPage extends StatelessWidget {
   }
 }
 
-// DRIVER HOME
+// DRIVER HOME: diÅˆe sÃ¼rÃ¼ji hasaba alnandan soÅˆ aÃ§ylÃ½ar
 
 class DriverHome extends StatelessWidget {
   const DriverHome({super.key});
@@ -722,8 +690,7 @@ class DriverHome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      drawer: const AppDrawer(role: 'Sürüji'),
-      appBar: AppBar(title: const Text('Sürüji paneli')),
+      appBar: AppBar(title: const Text('SÃ¼rÃ¼ji paneli')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -733,20 +700,18 @@ class DriverHome extends StatelessWidget {
                 backgroundColor: Color(0xFFDDEFE4),
                 child: Icon(Icons.person, color: green),
               ),
-              title: const Text('Sürüji profili'),
-              subtitle: const Text('Sürüji maglumatlary'),
+              title: const Text('SÃ¼rÃ¼ji profili'),
+              subtitle: const Text('Hasaba alnan sÃ¼rÃ¼ji maglumatlary'),
               trailing: const Icon(Icons.arrow_forward_ios),
               onTap: () => Navigator.push(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => const DriverProfilePage(),
-                ),
+                MaterialPageRoute(builder: (_) => const DriverProfilePage()),
               ),
             ),
           ),
           const SizedBox(height: 15),
           const Text(
-            'Täze sargytlar',
+            'TÃ¤ze sargytlar',
             style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
@@ -757,13 +722,13 @@ class DriverHome extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Daşoguz merkezi → Ak bazar',
+                    'DaÅŸoguz merkezi â†’ Ak bazar',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
-                  const Text('Ýolagçynyň teklibi: 25 TMT'),
+                  const Text('ÃolagÃ§ynyÅˆ teklibi: 25 TMT'),
                   const Text('Awtoulag: Ekonom'),
-                  const Text('Diňe bir ýolagçy'),
+                  const Text('DiÅˆe bir Ã½olagÃ§y'),
                   const SizedBox(height: 15),
                   Row(
                     children: [
@@ -771,9 +736,7 @@ class DriverHome extends StatelessWidget {
                         child: OutlinedButton(
                           onPressed: () {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Sargyt ret edildi'),
-                              ),
+                              const SnackBar(content: Text('Sargyt ret edildi')),
                             );
                           },
                           child: const Text('Ret etmek'),
@@ -783,13 +746,13 @@ class DriverHome extends StatelessWidget {
                       Expanded(
                         child: FilledButton(
                           onPressed: () {
-                            tripHistory.add('Daşoguz merkezi → Ak bazar • 25 TMT');
+                            tripHistory.add(
+                              'DaÅŸoguz merkezi â†’ Ak bazar â€¢ 25 TMT',
+                            );
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => ChatPage(
-                                  driver: demoDrivers[0],
-                                ),
+                                builder: (_) => ChatPage(driver: demoDrivers[0]),
                               ),
                             );
                           },
@@ -804,7 +767,7 @@ class DriverHome extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           const Text(
-            'Bu ýerde görkezilen sargyt synag maglumatydyr.',
+            'Bu Ã½erde gÃ¶rkezilen sargyt synag maglumatydyr.',
             style: TextStyle(color: Colors.grey),
           ),
         ],
@@ -821,7 +784,7 @@ class DriverProfilePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Sürüji profili')),
+      appBar: AppBar(title: const Text('SÃ¼rÃ¼ji profili')),
       body: const Padding(
         padding: EdgeInsets.all(24),
         child: Column(
@@ -833,7 +796,7 @@ class DriverProfilePage extends StatelessWidget {
             ),
             SizedBox(height: 20),
             Text(
-              'Sürüji ady',
+              'SÃ¼rÃ¼ji ady',
               style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
             ),
             ListTile(
@@ -843,13 +806,13 @@ class DriverProfilePage extends StatelessWidget {
             ),
             ListTile(
               leading: Icon(Icons.star, color: green),
-              title: Text('Reýting'),
-              subtitle: Text('Täze sürüji'),
+              title: Text('ReÃ½ting'),
+              subtitle: Text('TÃ¤ze sÃ¼rÃ¼ji'),
             ),
             ListTile(
               leading: Icon(Icons.phone, color: green),
               title: Text('Telefon'),
-              subtitle: Text('Gizlin saklanýar'),
+              subtitle: Text('Gizlin saklanÃ½ar'),
             ),
           ],
         ),
@@ -892,7 +855,7 @@ class _ChatPageState extends State<ChatPage> {
           const Padding(
             padding: EdgeInsets.all(10),
             child: Text(
-              'Telefon belgileri görkezilmeýär',
+              'Telefon belgileri gÃ¶rkezilmeÃ½Ã¤r',
               style: TextStyle(color: green),
             ),
           ),
@@ -921,7 +884,7 @@ class _ChatPageState extends State<ChatPage> {
                     child: TextField(
                       controller: controller,
                       decoration: const InputDecoration(
-                        hintText: 'Habar ýazyň...',
+                        hintText: 'Habar Ã½azyÅˆ...',
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -956,7 +919,7 @@ class HistoryPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Sargytlar taryhy')),
       body: tripHistory.isEmpty
-          ? const Center(child: Text('Entäk sargyt ýok'))
+          ? const Center(child: Text('EntÃ¤k sargyt Ã½ok'))
           : ListView.builder(
               itemCount: tripHistory.length,
               itemBuilder: (_, index) => ListTile(
@@ -1002,36 +965,254 @@ class AppDrawer extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.history),
               title: const Text('Sargytlar taryhy'),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const HistoryPage(),
-                ),
-              ),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const HistoryPage()),
+                );
+              },
             ),
             ListTile(
               leading: const Icon(Icons.settings),
               title: const Text('Sazlamalar'),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const SettingsPage(),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const SettingsPage()),
+                );
+              },
+            ),
+            const Divider(),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Text(
+                'SÃœRÃœJI',
+                style: TextStyle(
+                  color: green,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1,
                 ),
               ),
             ),
             ListTile(
-              leading: const Icon(Icons.logout),
-              title: const Text('Çykmak'),
-              onTap: () => Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const RolePage(),
-                ),
-                (_) => false,
-              ),
+              leading: const Icon(Icons.drive_eta, color: green),
+              title: const Text('SÃ¼rÃ¼ji hÃ¶kmÃ¼nde hasaba durmak'),
+              subtitle: const Text('SÃ¼rÃ¼ji bÃ¶lÃ¼mine girmek'),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const DriverRegistrationPage(),
+                  ),
+                );
+              },
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+// ÃolagÃ§y diÅˆe taksi Ã§agyranda hasaba girÃ½Ã¤r.
+
+class LoginPage extends StatefulWidget {
+  final VoidCallback onSuccess;
+
+  const LoginPage({super.key, required this.onSuccess});
+
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  final phone = TextEditingController();
+  final code = TextEditingController();
+
+  @override
+  void dispose() {
+    phone.dispose();
+    code.dispose();
+    super.dispose();
+  }
+
+  void submit() {
+    if (phone.text.trim().isEmpty || code.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Telefon belgiÅˆizi we kody giriziÅˆ')),
+      );
+      return;
+    }
+    passengerLoggedIn = true;
+    Navigator.pop(context);
+    widget.onSuccess();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('ÃolagÃ§y hasaby')),
+      body: ListView(
+        padding: const EdgeInsets.all(22),
+        children: [
+          const Icon(Icons.verified_user, size: 58, color: green),
+          const SizedBox(height: 14),
+          const Text(
+            'Taksi Ã§agyrmak Ã¼Ã§in hasaba giriÅˆ',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 24),
+          TextField(
+            controller: phone,
+            keyboardType: TextInputType.phone,
+            decoration: const InputDecoration(
+              labelText: 'Telefon belgisi',
+              prefixText: '+993 ',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: code,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'Tassyklama kody (synag Ã¼Ã§in islendik san)',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 22),
+          SizedBox(
+            height: 52,
+            child: FilledButton(
+              onPressed: submit,
+              child: const Text('Dowam etmek'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Synag gÃ¶rnÃ¼ÅŸi: SMS tassyklamasy we hakyky hasap serweri entek birikdirilmedi.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.grey),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// SÃ¼rÃ¼ji maglumatlaryny doldurmak. Bu synag wersiÃ½asynda maglumatlar diÅˆe ÅŸu sessiÃ½ada saklanÃ½ar.
+
+class DriverRegistrationPage extends StatefulWidget {
+  const DriverRegistrationPage({super.key});
+
+  @override
+  State<DriverRegistrationPage> createState() =>
+      _DriverRegistrationPageState();
+}
+
+class _DriverRegistrationPageState extends State<DriverRegistrationPage> {
+  final name = TextEditingController();
+  final phone = TextEditingController();
+  final car = TextEditingController();
+  final color = TextEditingController();
+  final plate = TextEditingController();
+  final carPhoto = TextEditingController();
+  final license = TextEditingController();
+
+  @override
+  void dispose() {
+    name.dispose();
+    phone.dispose();
+    car.dispose();
+    color.dispose();
+    plate.dispose();
+    carPhoto.dispose();
+    license.dispose();
+    super.dispose();
+  }
+
+  Widget field(
+    TextEditingController controller,
+    String label, {
+    TextInputType keyboardType = TextInputType.text,
+    IconData? icon,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 13),
+      child: TextField(
+        controller: controller,
+        keyboardType: keyboardType,
+        decoration: InputDecoration(
+          labelText: label,
+          prefixIcon: icon == null ? null : Icon(icon),
+          border: const OutlineInputBorder(),
+        ),
+      ),
+    );
+  }
+
+  void register() {
+    final values = [
+      name, phone, car, color, plate, carPhoto, license,
+    ];
+    if (values.any((item) => item.text.trim().isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ã„hli maglumatlary dolduryÅˆ')),
+      );
+      return;
+    }
+    driverRegistered = true;
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => const DriverHome()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('SÃ¼rÃ¼ji hasaba alyÅŸ')),
+      body: ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          const Text(
+            'SÃ¼rÃ¼ji maglumatlary',
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 16),
+          field(name, 'Ady we familiÃ½asy', icon: Icons.person),
+          field(
+            phone,
+            'Telefon belgisi',
+            keyboardType: TextInputType.phone,
+            icon: Icons.phone,
+          ),
+          field(car, 'Awtoulag markasy we modeli', icon: Icons.directions_car),
+          field(color, 'AwtoulagyÅˆ reÅˆki', icon: Icons.palette),
+          field(plate, 'Awtoulag belgisi', icon: Icons.confirmation_number),
+          field(carPhoto, 'Awtoulag suratynyÅˆ salgysy/faÃ½l ady',
+              icon: Icons.photo_camera),
+          field(license, 'SÃ¼rÃ¼jilik ÅŸahadatnamasynyÅˆ maglumatlary',
+              icon: Icons.badge),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 52,
+            child: FilledButton(
+              onPressed: register,
+              child: const Text('Maglumatlary ibermek'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'HÃ¤zirki synagda maglumatlar serwere iberilmeÃ½Ã¤r we surat faÃ½ly Ã½Ã¼klenmeÃ½Ã¤r. Hakyky iÅŸe girizilende admin barlagy goÅŸulmaly.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.grey),
+          ),
+        ],
       ),
     );
   }
@@ -1049,7 +1230,7 @@ class SettingsPage extends StatelessWidget {
         builder: (_, mode, __) {
           return SwitchListTile(
             secondary: const Icon(Icons.dark_mode),
-            title: const Text('Gijeki görnüş'),
+            title: const Text('Gijeki gÃ¶rnÃ¼ÅŸ'),
             value: mode == ThemeMode.dark,
             onChanged: (value) {
               appTheme.value =
@@ -1061,3 +1242,4 @@ class SettingsPage extends StatelessWidget {
     );
   }
 }
+
