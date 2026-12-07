@@ -1,10 +1,14 @@
 
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
   runApp(const DzTaxiApp());
 }
 
@@ -1029,8 +1033,14 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final phone = TextEditingController();
+  final phone = TextEditingController(text: '+90');
   final code = TextEditingController();
+
+  String? verificationId;
+  int? resendToken;
+  bool sendingCode = false;
+  bool verifyingCode = false;
+  bool codeWasSent = false;
 
   @override
   void dispose() {
@@ -1039,20 +1049,137 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  void submit() {
-    if (phone.text.trim().isEmpty || code.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Telefon belgiÅˆizi we kody giriziÅˆ')),
-      );
+  void showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  String authErrorMessage(FirebaseAuthException error) {
+    switch (error.code) {
+      case 'invalid-phone-number':
+        return 'Telefon belgisi nÃ¤dogry. +90 Ã½a-da +993 bilen doly Ã½azyÅˆ.';
+      case 'too-many-requests':
+        return 'Gaty kÃ¶p synanyÅŸyk edildi. SoÅˆrak gaÃ½tadan synanyÅŸyÅˆ.';
+      case 'quota-exceeded':
+        return 'SMS ugratmak Ã§Ã¤gi doldu. Firebase sazlamalaryny barlaÅˆ.';
+      case 'operation-not-allowed':
+        return 'Firebase-de Telefon arkaly giriÅŸ aÃ§ylmady.';
+      case 'app-not-authorized':
+        return 'Android SHA-1/SHA-256 maglumatlary Firebase-de sazlanmady.';
+      case 'invalid-verification-code':
+        return 'Tassyklama kody nÃ¤dogry.';
+      case 'session-expired':
+        return 'Tassyklama mÃ¶hleti geÃ§di. TÃ¤ze kod soraÅˆ.';
+      default:
+        return 'GiriÅŸ ÅŸowsuz boldy: ${error.message ?? error.code}';
+    }
+  }
+
+  Future<void> sendCode() async {
+    final number = phone.text.trim().replaceAll(' ', '');
+    if (!RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(number)) {
+      showMessage('Telefon belgisini +90 Ã½a-da +993 bilen doly Ã½azyÅˆ.');
       return;
     }
+
+    setState(() {
+      sendingCode = true;
+    });
+
+    try {
+      await FirebaseAuth.instance.verifyPhoneNumber(
+        phoneNumber: number,
+        timeout: const Duration(seconds: 60),
+        forceResendingToken: resendToken,
+        verificationCompleted: (PhoneAuthCredential credential) async {
+          try {
+            final result =
+                await FirebaseAuth.instance.signInWithCredential(credential);
+            completeLogin(result);
+          } on FirebaseAuthException catch (error) {
+            showMessage(authErrorMessage(error));
+            if (mounted) setState(() => sendingCode = false);
+          }
+        },
+        verificationFailed: (FirebaseAuthException error) {
+          if (mounted) {
+            setState(() => sendingCode = false);
+            showMessage(authErrorMessage(error));
+          }
+        },
+        codeSent: (String id, int? token) {
+          if (!mounted) return;
+          setState(() {
+            verificationId = id;
+            resendToken = token;
+            codeWasSent = true;
+            sendingCode = false;
+          });
+          showMessage('SMS kody iberildi. TelefonyÅˆyzy barlaÅˆ.');
+        },
+        codeAutoRetrievalTimeout: (String id) {
+          verificationId = id;
+        },
+      );
+    } on FirebaseAuthException catch (error) {
+      if (mounted) {
+        setState(() => sendingCode = false);
+        showMessage(authErrorMessage(error));
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => sendingCode = false);
+        showMessage('ÃalÅˆyÅŸlyk: $error');
+      }
+    }
+  }
+
+  Future<void> verifyCode() async {
+    final id = verificationId;
+    final smsCode = code.text.trim();
+
+    if (id == null || smsCode.length < 6) {
+      showMessage('SMS arkaly gelen 6 belgili kody giriziÅˆ.');
+      return;
+    }
+
+    setState(() => verifyingCode = true);
+
+    try {
+      final credential = PhoneAuthProvider.credential(
+        verificationId: id,
+        smsCode: smsCode,
+      );
+      final result =
+          await FirebaseAuth.instance.signInWithCredential(credential);
+      completeLogin(result);
+    } on FirebaseAuthException catch (error) {
+      if (mounted) {
+        setState(() => verifyingCode = false);
+        showMessage(authErrorMessage(error));
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => verifyingCode = false);
+        showMessage('ÃalÅˆyÅŸlyk: $error');
+      }
+    }
+  }
+
+  void completeLogin(UserCredential result) {
+    if (result.user == null || !mounted) return;
     passengerLoggedIn = true;
+    setState(() => verifyingCode = false);
     Navigator.pop(context);
     widget.onSuccess();
   }
 
   @override
   Widget build(BuildContext context) {
+    final busy = sendingCode || verifyingCode;
+
     return Scaffold(
       appBar: AppBar(title: const Text('ÃolagÃ§y hasaby')),
       body: ListView(
@@ -1061,7 +1188,7 @@ class _LoginPageState extends State<LoginPage> {
           const Icon(Icons.verified_user, size: 58, color: green),
           const SizedBox(height: 14),
           const Text(
-            'Taksi Ã§agyrmak Ã¼Ã§in hasaba giriÅˆ',
+            'Taksi Ã§agyrmak Ã¼Ã§in telefon belgiÅˆizi tassyklaÅˆ',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
           ),
@@ -1069,32 +1196,65 @@ class _LoginPageState extends State<LoginPage> {
           TextField(
             controller: phone,
             keyboardType: TextInputType.phone,
+            enabled: !codeWasSent && !busy,
             decoration: const InputDecoration(
-              labelText: 'Telefon belgisi',
-              prefixText: '+993 ',
+              labelText: 'Doly telefon belgisi',
+              hintText: '+90 5XX XXX XX XX',
+              helperText: 'TÃ¼rkiÃ½e: +90, TÃ¼rkmenistan: +993',
               border: OutlineInputBorder(),
             ),
           ),
           const SizedBox(height: 14),
-          TextField(
-            controller: code,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Tassyklama kody (synag Ã¼Ã§in islendik san)',
-              border: OutlineInputBorder(),
+          if (codeWasSent)
+            TextField(
+              controller: code,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              decoration: const InputDecoration(
+                labelText: 'SMS tassyklama kody',
+                border: OutlineInputBorder(),
+              ),
             ),
-          ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 10),
           SizedBox(
             height: 52,
             child: FilledButton(
-              onPressed: submit,
-              child: const Text('Dowam etmek'),
+              onPressed: busy
+                  ? null
+                  : codeWasSent
+                      ? verifyCode
+                      : sendCode,
+              child: busy
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(codeWasSent ? 'Kody tassyklamak' : 'SMS koduny ibermek'),
             ),
           ),
+          if (codeWasSent) ...[
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () {
+                      setState(() {
+                        codeWasSent = false;
+                        verificationId = null;
+                        code.clear();
+                      });
+                      sendCode();
+                    },
+              child: const Text('TÃ¤ze SMS kody ibermek'),
+            ),
+          ],
           const SizedBox(height: 12),
           const Text(
-            'Synag gÃ¶rnÃ¼ÅŸi: SMS tassyklamasy we hakyky hasap serweri entek birikdirilmedi.',
+            'SMS kody Firebase arkaly iberilÃ½Ã¤r. SMS tÃ¶legleri we Ã§Ã¤klendirmeleri ulanylyp bilner.',
             textAlign: TextAlign.center,
             style: TextStyle(color: Colors.grey),
           ),
@@ -1103,8 +1263,6 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 }
-
-// SÃ¼rÃ¼ji maglumatlaryny doldurmak. Bu synag wersiÃ½asynda maglumatlar diÅˆe ÅŸu sessiÃ½ada saklanÃ½ar.
 
 class DriverRegistrationPage extends StatefulWidget {
   const DriverRegistrationPage({super.key});
@@ -1242,4 +1400,5 @@ class SettingsPage extends StatelessWidget {
     );
   }
 }
+
 
