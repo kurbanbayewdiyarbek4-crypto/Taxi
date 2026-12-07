@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "438087876515",
+    "project_id": "dz-taxi-e13d6",
+    "storage_bucket": "dz-taxi-e13d6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:438087876515:android:7fb3009708d983496e2416",
+        "android_client_info": {
+          "package_name": "com.dztaxi.dztaxi"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC_5TA1ZorUJyk7Oz3Pjn6NTgaZoFvN5uE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
